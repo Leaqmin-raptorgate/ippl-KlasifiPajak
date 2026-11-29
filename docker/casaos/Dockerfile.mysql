@@ -1,0 +1,5 @@
+FROM mysql:8.0
+
+# The official entrypoint sources non-executable .sh files after creating MYSQL_USER.
+COPY --chmod=0644 init-runtime-user.sh /docker-entrypoint-initdb.d/01-runtime-user.sh
+COPY --chmod=0755 mysql-ready.sh /usr/local/bin/klasifipajak-mysql-ready

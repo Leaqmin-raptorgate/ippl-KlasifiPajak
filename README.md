@@ -76,6 +76,12 @@ Against a virtualenv (MySQL already migrated):
 PYTHONPATH=backend .venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+### CasaOS deployment
+
+Use [the CasaOS deployment guide](docker/casaos/README.md) to build the
+production images, configure the environment and install the Compose stack
+behind HTTPS. The CasaOS stack connects to Midtrans Sandbox.
+
 ### Tests
 
 ```bash

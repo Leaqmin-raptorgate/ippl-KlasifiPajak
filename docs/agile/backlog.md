@@ -197,6 +197,7 @@ is shown on the dashboard (`/dasbor`), with the workpaper PDF button.
       lint & format → frontend typecheck/build → pip-audit (high/critical,
       fail-closed) → gitleaks → pytest coverage gate 80% on
       `backend/app/engine` (NFR-14) → Docker test image
+- [x] CasaOS Compose package for a manual installation with a same-origin web proxy.
 - [ ] CD to CasaOS — undecided
 
 ## Definition of done

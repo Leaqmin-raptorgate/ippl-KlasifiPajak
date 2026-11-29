@@ -1,0 +1,78 @@
+# Deploy KlasifiPajak on CasaOS
+
+Build the three images on the CasaOS host from a checkout, or transfer images
+built for that host's CPU architecture. The Compose package uses named volumes
+for MySQL and receipts. The frontend serves the application and proxies
+`/api/v1` to the API on the same origin. Alembic runs once before the API
+starts, using a separate database account.
+
+## Build or transfer the images
+
+From the repository root, on the CasaOS host or on a machine of the same
+architecture:
+
+```sh
+docker build --target runtime -t klasifipajak-api:local .
+docker build --target runtime -t klasifipajak-frontend:local frontend
+docker build -f docker/casaos/Dockerfile.mysql -t klasifipajak-mysql:local docker/casaos
+```
+
+If you build elsewhere, transfer the images with `docker save` and load them
+on the host with `docker load`. Alternatively, set `KP_API_IMAGE`,
+`KP_FRONTEND_IMAGE`, and `KP_MYSQL_IMAGE` to accessible registry images built
+from the same revision. The Compose package needs all three images, including
+the MySQL image that provisions the runtime database account.
+
+## Configure and install
+
+1. Copy [env.example](env.example) to a private file on the deploy host. Set
+   distinct database passwords and a random `JWT_SECRET` of at least 32
+   bytes. Set `FRONTEND_BASE_URL` to the public HTTPS origin.
+2. Point your HTTPS reverse proxy at the host port set by `KP_WEB_PORT`
+   (8080 by default). The API sets Secure session cookies in production, so
+   use the HTTPS URL to log in. The CasaOS tile opens the direct web port by
+   default.
+3. Validate the project and start it with Compose, or use the rendered file
+   as the CasaOS import input:
+
+   ```sh
+   docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config --quiet
+   docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml up -d --wait
+   ```
+
+   For CasaOS Custom Install, render the Compose file and import the result
+   through the dashboard. The rendered YAML contains resolved credentials.
+
+   ```sh
+   (umask 077; docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config > private-casaos.yml)
+   ```
+
+### CasaOS Environment Variables panel
+
+| Container         | Settings                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API               | `APP_ENV=production`, `JWT_SECRET`, `FRONTEND_BASE_URL`, and `KP_DB_PASSWORD` for the runtime database user                                             |
+| API               | `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL_CLASSIFIER`, `AI_MODEL_OCR`, `AI_MODEL_ASSISTANT` for 9router                                                |
+| API               | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` for password-reset delivery                                                     |
+| API               | `MIDTRANS_IS_PRODUCTION=false`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, and `MIDTRANS_SIGNATURE_KEY` if your sandbox has a separate signature key |
+| Frontend          | `API_PROXY_TARGET=http://api:8000`                                                                                                                      |
+| MySQL and migrate | Leave the provisioned database credentials in sync. Changing the environment alone does not change credentials in an existing MySQL volume.             |
+
+Use the verified Grok model ID `xai/grok-4.7` for all three AI paths if your
+9router catalog exposes that ID. Configure Midtrans Sandbox notifications at
+`<FRONTEND_BASE_URL>/api/v1/webhooks/payment`. The backend sends the browser
+return URL `<FRONTEND_BASE_URL>/langganan/kembali` with the order.
+
+Set `CORS_ORIGINS` only for clients hosted at a separate browser origin.
+To resolve client IPs behind a proxy, configure `TRUSTED_PROXY_IPS` for the
+API's immediate trusted proxy and `TRUSTED_PROXY_COUNT` for the trusted
+proxy chain. Leave `RECEIPT_STORAGE_ROOT` at the named volume mount unless
+you also adjust the mount. A custom `RULESET_PATH` must be accessible inside
+the API container.
+
+## Verify the host
+
+Open the public HTTPS URL, register or log in, and reload
+`/langganan/kembali` directly. Check that `/healthz` returns JSON. Confirm
+receipt persistence across API recreation before using the host for the live
+demo.
