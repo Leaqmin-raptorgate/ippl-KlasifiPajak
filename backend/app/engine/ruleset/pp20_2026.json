@@ -15,6 +15,9 @@
   "spouse_switch_note": "PMK 164/2023 Lampiran B. Each PH/MT partner holds an independent Rp 500 juta band, so spouse omzet never reduces the band; it joins only the Rp 4,8 miliar eligibility cap.",
   "quota_ai_classification": 200,
   "quota_assistant_chat": 200,
-  "kap_kjs": "ACADEMIC-PLACEHOLDER",
-  "kap_kjs_note": "Not a live DJP billing code. Printed as text only when export exists."
+  "kap_kjs": "411128-420",
+  "kap_kjs_label": "PPh Final UMKM Setor Sendiri",
+  "kap_kjs_source": "Manual Pembayaran DJP Coretax, Tabel 2",
+  "kap_kjs_source_url": "https://pajak.go.id/sites/default/files/2025-01/Buku%20Manual%20Coretax%202024%20-%20Seri%20Pembayaran.pdf",
+  "kap_kjs_note": "PPh Final UMKM Setor Sendiri; displayed as text only."
 }
