@@ -248,7 +248,7 @@ No session and no database. Mounted only for `development` and `test`.
   "rounding_rule": "floor",
   "spouse_in_band": false,
   "spouse_in_cap": true,
-  "kap_kjs": "411128-423"
+  "kap_kjs": "411128-420"
 }
 ```
 
@@ -823,9 +823,11 @@ Only months marked `usang` are recomputed.
 
 `200` returns monthly January through December and annual totals in PMK 164/2023 Lampiran D order: gross turnover, accumulated turnover, non-taxable turnover, taxable turnover, PPh final due, PPh final paid by the taxpayer (blank for user entry), PPh final withheld by others, and difference. The JSON keys are:
 
-- Top level: `tax_year`, `name`, `generated_on_utc` (a date), `ruleset_id`, `effective_date`, `disclaimer`, `kap_kjs`, `kap_kjs_status`, `scheme_eligibility_status`, `next_year_ineligible`, `annotation`, `spouse_aggregation_active`, `provisional_usaha_omzet_idr` and `months`.
+- Top level: `tax_year`, `name`, `generated_on_utc` (a date), `ruleset_id`, `effective_date`, `disclaimer`, `kap_kjs`, `kap_kjs_label`, `kap_kjs_status`, `kap_kjs_source`, `scheme_eligibility_status`, `next_year_ineligible`, `annotation`, `spouse_aggregation_active`, `provisional_usaha_omzet_idr` and `months`.
 - `months`: always twelve objects, numbered 1 to 12, with `month`, `usaha_omzet_idr`, `accumulated_usaha_omzet_idr`, `porsi_bebas_idr`, `porsi_kena_idr`, `tax_0_5_pct_idr`, `self_paid_idr` (always `null`, left for the taxpayer to enter), `withheld_tax_idr`, `sisa_bayar_idr` (the Lampiran D difference column) and `overwithheld_excess_idr`. A month with no stored snapshot is all integer zeros.
 - Totals: the L3-B Bagian A totals for usaha (`total_usaha_omzet_idr`, `total_porsi_bebas_idr`, `total_porsi_kena_idr`, `total_tax_0_5_pct_idr`, `total_withheld_tax_idr`, `total_sisa_bayar_idr`), `total_pekerjaan_bebas_omzet_idr`, and `total_overwithheld_excess_idr` with `overwithheld_note`.
+
+`kap_kjs` is the active ruleset’s bare code; `kap_kjs_label` is its optional display label or `null`. `kap_kjs_source` is its source description or `null`; `kap_kjs_status` is `source_provided` when a source is supplied, otherwise `source_unavailable`. The bundled code is sourced to the [DJP Coretax payment manual, Table 2](https://pajak.go.id/sites/default/files/2025-01/Buku%20Manual%20Coretax%202024%20-%20Seri%20Pembayaran.pdf).
 
 There is no Pasal 17 amount. Over-withholding is shown as `overwithheld_excess_idr` per month, labelled "belum diperhitungkan", and is never carried into a later month; `overwithheld_note` says so and the PDF prints the same note when the total is not zero.
 

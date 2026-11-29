@@ -258,6 +258,7 @@ export interface Recap {
   total_sisa_bayar_idr: number;
   total_pekerjaan_bebas_omzet_idr: number;
   kap_kjs: string;
+  kap_kjs_label: string | null;
   scheme_eligibility_status: string;
   next_year_ineligible: boolean;
   disclaimer?: string;

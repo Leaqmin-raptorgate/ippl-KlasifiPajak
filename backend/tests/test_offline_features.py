@@ -175,6 +175,58 @@ def test_tc_pdf_requires_paid_entitlement_and_renders_locked_disclaimer(
     )
 
 
+def test_fr33_workpaper_uses_active_ruleset_code(client, tmp_path, monkeypatch):
+    """FR-33: recap and PDF use the active code, including a source-free custom ruleset."""
+    from app.engine.ruleset.load import default_ruleset_path
+
+    data = json.loads(default_ruleset_path().read_text(encoding="utf-8"))
+    data["kap_kjs"] = "TEST-987654-321"
+    for key in ("kap_kjs_note", "kap_kjs_source", "kap_kjs_status", "kap_kjs_label"):
+        data.pop(key, None)
+    path = tmp_path / "custom-ruleset.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv("RULESET_PATH", str(path))
+    user_id = _register_login(client, email="custom-code@example.test", username="customcode")
+    _profile(client)
+    _set_paid(user_id)
+
+    response = client.get(f"{API}/recap/2026")
+    assert response.status_code == 200, response.text
+    assert response.json()["kap_kjs"] == "TEST-987654-321"
+    assert response.json()["kap_kjs_label"] is None
+    assert response.json()["kap_kjs_source"] is None
+    pdf = client.post(f"{API}/recap/2026/pdf")
+    assert pdf.status_code == 200, pdf.text
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf.content)).pages)
+    assert "TEST-987654-321" in text
+    assert "411128-420" not in text
+    assert "PPh Final UMKM Setor Sendiri" not in text
+    assert "Sumber sekunder, belum dikonfirmasi" not in text
+    assert "DJP Coretax" not in text
+    assert DISCLAIMER in text
+
+
+def test_fr33_bundled_payment_code_and_source(client):
+    """FR-33: the bundled self-payment code is sourced to the DJP Coretax manual."""
+    ruleset = client.get("/ruleset")
+    assert ruleset.status_code == 200, ruleset.text
+    assert ruleset.json()["kap_kjs"] == "411128-420"
+    user_id = _register_login(client, email="bundled-code@example.test", username="bundledcode")
+    _profile(client)
+    _set_paid(user_id)
+    response = client.get(f"{API}/recap/2026")
+    assert response.status_code == 200, response.text
+    assert response.json()["kap_kjs"] == ruleset.json()["kap_kjs"]
+    assert response.json()["kap_kjs_label"] == "PPh Final UMKM Setor Sendiri"
+    pdf = client.post(f"{API}/recap/2026/pdf")
+    assert pdf.status_code == 200, pdf.text
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf.content)).pages)
+    assert "KAP/KJS 411128-420 — PPh Final UMKM Setor Sendiri" in text
+    assert "DJP" in text and "Coretax" in text and "Tabel 2" in text
+    assert "Sumber sekunder, belum dikonfirmasi" not in text
+    assert DISCLAIMER in text
+
+
 def test_tc_pdf_refuses_or_rebuilds_stale_snapshot_before_rendering(client):
     """TC-OFFLINE-PDF-STALE, FR-31: a stale snapshot is never emitted as current."""
     user_id = _register_login(client, email="offline-stale@example.test", username="offlinestale")

@@ -87,7 +87,7 @@ Done in code: `backend/tests/test_golden.py`, `backend/app/engine/compute.py`,
       (`services/recap.py`) list columns a to e, g and h, with f printed empty
       because the app does not record self-paid tax. The table has not yet been
       compared with PMK 164/2023 Lampiran D.
-- [ ] KAP/KJS value (`411128-420`) is a secondary, unconfirmed source (OD-3).
+- [x] FR-33: workpaper and dashboard show the active ruleset KAP/KJS and self-payment label; the bundled value is sourced to the DJP Coretax payment manual (OD-3).
 
 ## Rubric features
 

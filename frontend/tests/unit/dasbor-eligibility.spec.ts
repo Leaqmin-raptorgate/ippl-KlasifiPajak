@@ -114,6 +114,28 @@ describe("FR-19 dashboard eligibility", () => {
     expect(eligible.text()).toContain("Unduh workpaper");
   });
 
+  it("shows the recap code and self-payment label near the workpaper download (FR-33)", async () => {
+    const wrapper = await renderDashboard("scheme_eligible");
+    const pajak = usePajakStore();
+    pajak.recap = {
+      total_usaha_omzet_idr: 0,
+      total_porsi_kena_idr: 0,
+      total_tax_0_5_pct_idr: 0,
+      total_sisa_bayar_idr: 0,
+      kap_kjs: "TEST-987654-321",
+      kap_kjs_label: "Contoh label ruleset",
+    } as typeof pajak.recap;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Unduh workpaper");
+    expect(wrapper.text()).toContain("KAP/KJS TEST-987654-321 — Contoh label ruleset");
+    expect(wrapper.text()).not.toContain("411128-420");
+    if (pajak.recap) pajak.recap.kap_kjs_label = null;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("KAP/KJS TEST-987654-321");
+    expect(wrapper.text()).not.toContain("Contoh label ruleset");
+    expect(wrapper.text()).not.toContain("PPh Final UMKM Setor Sendiri");
+  });
+
   it("labels scheme_ineligible and unverifiable differently", async () => {
     const ineligible = await renderDashboard("scheme_ineligible");
     const unverifiable = await renderDashboard("unverifiable");

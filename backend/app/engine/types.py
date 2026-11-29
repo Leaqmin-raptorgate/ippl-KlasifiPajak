@@ -86,6 +86,8 @@ class Ruleset:
     rate_str: str = ""
     quota_ai_classification: int = 200
     quota_assistant_chat: int = 200
+    kap_kjs_source: str | None = None
+    kap_kjs_label: str | None = None
 
 
 @dataclass(frozen=True)

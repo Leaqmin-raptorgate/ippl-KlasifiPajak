@@ -27,10 +27,6 @@ from app.services.transactions import provisional_usaha_total
 PDF_OUTPUT_ROOT = Path(__file__).resolve().parents[1] / "assets" / "pdf-output"
 _FONT_PATH = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "DejaVuSans.ttf"
 
-# FR-33 text. Secondary source only; not a live billing code and not a payment link.
-KAP_KJS = "411128-420"
-KAP_KJS_STATUS = "secondary_unconfirmed"
-
 OVERWITHHELD_NOTE = (
     "Kelebihan potong belum diperhitungkan; tidak dikreditkan atau dipindahkan antarbulan. "
     "Konsultasikan dengan konsultan pajak berlisensi."
@@ -174,14 +170,11 @@ def render_workpaper_pdf(recap: dict, *, sample: bool = False) -> bytes:
             + OVERWITHHELD_NOTE,
             5,
         )
-    _line(pdf, f"KAP/KJS: {recap['kap_kjs']}", 5)
-    _line(
-        pdf,
-        "Status KAP/KJS: "
-        + recap["kap_kjs_status"]
-        + ". Sumber sekunder, belum dikonfirmasi. Bukan tautan pembayaran pajak.",
-        5,
-    )
+    label = recap.get("kap_kjs_label")
+    code_line = f"KAP/KJS {recap['kap_kjs']}"
+    _line(pdf, f"{code_line} — {label}" if label else code_line, 5)
+    source = recap.get("kap_kjs_source")
+    _line(pdf, f"Sumber KAP/KJS: {source}" if source else "Sumber KAP/KJS tidak tersedia.", 5)
     pdf.set_font("DejaVu", size=11)
     pdf.multi_cell(0, 6, DISCLAIMER, new_x="LMARGIN", new_y="NEXT")
     _line(pdf, _NOT_AN_SPT, 6)
@@ -296,8 +289,10 @@ def _assemble(
         "ruleset_id": ruleset_id,
         "effective_date": effective_date,
         "disclaimer": DISCLAIMER,
-        "kap_kjs": KAP_KJS,
-        "kap_kjs_status": KAP_KJS_STATUS,
+        "kap_kjs": ruleset.kap_kjs,
+        "kap_kjs_label": ruleset.kap_kjs_label,
+        "kap_kjs_status": "source_provided" if ruleset.kap_kjs_source else "source_unavailable",
+        "kap_kjs_source": ruleset.kap_kjs_source,
         "scheme_eligibility_status": scheme,
         "next_year_ineligible": next_year,
         "annotation": annotation,

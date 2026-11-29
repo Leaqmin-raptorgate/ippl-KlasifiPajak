@@ -583,7 +583,8 @@ onBeforeUnmount(() => {
         Rekap usaha {{ rupiah(pajak.recap.total_usaha_omzet_idr) }}, kena
         {{ rupiah(pajak.recap.total_porsi_kena_idr) }}, pajak
         {{ rupiah(pajak.recap.total_tax_0_5_pct_idr) }}, sisa
-        {{ rupiah(pajak.recap.total_sisa_bayar_idr) }}. KAP/KJS {{ pajak.recap.kap_kjs }}.
+        {{ rupiah(pajak.recap.total_sisa_bayar_idr) }}. KAP/KJS {{ pajak.recap.kap_kjs
+        }}{{ pajak.recap.kap_kjs_label ? ` — ${pajak.recap.kap_kjs_label}` : "" }}.
       </p>
       <p v-else-if="CAPABILITIES.workpaperExport && pajak.recapPesan" class="sub">
         {{ pajak.recapPesan }}

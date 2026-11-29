@@ -514,7 +514,7 @@ Do not resolve these yourself. Full table: `docs/agile/open-decisions.md`
 (D-01…D-11 statuses + OD-*). Summary of what is still open:
 
 - Entity-type field for PP 20/2026 eligibility beyond `orang_pribadi` (OD-5).
-- Live KAP/KJS value (OD-3); academic placeholder remains.
+- OD-3 is closed: the bundled ruleset carries the owner-approved self-payment code and source.
 - Whether to adopt a typed decision model behind the classifier interface (OD-10).
 - Coverage calibration beyond NFR-14's engine-only 80% gate (OD-11 residual).
 
