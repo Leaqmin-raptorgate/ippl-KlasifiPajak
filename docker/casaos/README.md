@@ -1,9 +1,9 @@
 # Deploy KlasifiPajak on CasaOS
 
 Build the three images on the CasaOS host from a checkout, or transfer images
-built for that host's CPU architecture. The Compose package uses named volumes
-for MySQL and receipts. The frontend serves the application and proxies
-`/api/v1` to the API on the same origin. Alembic runs once before the API
+built for that host's CPU architecture. The Compose package bind-mounts host
+directories for MySQL and receipts. The frontend serves the application and
+proxies `/api/v1` to the API on the same origin. Alembic runs once before the API
 starts, using a separate database account.
 
 ## Build or transfer the images
@@ -28,11 +28,33 @@ the MySQL image that provisions the runtime database account.
 1. Copy [env.example](env.example) to a private file on the deploy host. Set
    distinct database passwords and a random `JWT_SECRET` of at least 32
    bytes. Set `FRONTEND_BASE_URL` to the public HTTPS origin.
-2. Point your HTTPS reverse proxy at the host port set by `KP_WEB_PORT`
-   (10500 by default). The API sets Secure session cookies in production, so
-   use the HTTPS URL to log in. The CasaOS tile opens the direct web port by
-   default.
-3. Validate the project and start it with Compose, or use the rendered file
+2. Point your HTTPS reverse proxy at `KP_WEB_BIND_IP:KP_WEB_PORT`, which
+   defaults to `192.168.5.10:10500`. Only the frontend publishes a host port.
+   The CasaOS tile opens this HTTP address. Use the public HTTPS URL to log in
+   because the API sets Secure session cookies in production. For a local
+   smoke test on a different machine, set `KP_WEB_BIND_IP=127.0.0.1` and
+   point `KP_CASAOS_BACKEND_DIR` to that checkout's absolute `backend` path.
+3. The API and Alembic share a read-only `/app/backend` mount from
+   `/mnt/DATA/NetworkDrive/Download/klasifipajak/backend` on the CasaOS host.
+   Set `KP_CASAOS_BACKEND_DIR` if the checkout lives elsewhere. Use the same
+   source revision for the checkout and the images.
+
+   For a fresh install, create the two storage directories on the CasaOS
+   host. If you set `KP_CASAOS_DATA_DIR` in the private env file, use that
+   same absolute path here. The API image writes receipts as UID `10001`.
+
+   ```sh
+   kp_data_dir=/DATA/AppData/klasifipajak
+   sudo install -d -m 0750 "$kp_data_dir/mysql"
+   sudo install -d -m 0700 -o 10001 "$kp_data_dir/receipts"
+   ```
+
+   For an existing install with data in Docker named volumes, back up MySQL
+   and receipts and migrate both into these directories while the old app is
+   stopped. Preserve the receipt directory ownership and keep the old volumes
+   until you have verified the restored data.
+
+4. Validate the project and start it with Compose, or use the rendered file
    as the CasaOS import input:
 
    ```sh
@@ -40,8 +62,9 @@ the MySQL image that provisions the runtime database account.
    docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml up -d --wait
    ```
 
-   For CasaOS Custom Install, render the Compose file and import the result
-   through the dashboard. The rendered YAML contains resolved credentials.
+   For CasaOS Custom Install, render `docker-compose.casaos.yml` and import the
+   result through the dashboard. It supplies the Docker Image for each service
+   and the `KlasifiPajak` title. The rendered YAML contains resolved credentials.
 
    ```sh
    (umask 077; docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config > private-casaos.yml)
@@ -92,7 +115,7 @@ return URL `<FRONTEND_BASE_URL>/langganan/kembali` with the order.
 Set `CORS_ORIGINS` only for clients hosted at a separate browser origin.
 To resolve client IPs behind a proxy, configure `TRUSTED_PROXY_IPS` for the
 API's immediate trusted proxy and `TRUSTED_PROXY_COUNT` for the trusted
-proxy chain. Leave `RECEIPT_STORAGE_ROOT` at the named volume mount unless
+proxy chain. Leave `RECEIPT_STORAGE_ROOT` at the container mount path unless
 you also adjust the mount. A custom `RULESET_PATH` must be accessible inside
 the API container.
 

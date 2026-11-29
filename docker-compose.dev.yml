@@ -14,7 +14,7 @@ services:
       MYSQL_PASSWORD: klasifipajak
       MYSQL_ROOT_PASSWORD: root
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${KP_MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       # Runs once, on an empty volume. MYSQL_DATABASE only ever creates one
