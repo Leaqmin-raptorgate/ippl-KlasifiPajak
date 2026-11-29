@@ -321,6 +321,64 @@ def test_tc_ocr_paid_gate_consent_and_8mb_limit_leave_no_files(client, tmp_path,
     assert list(tmp_path.rglob("*")) == []
 
 
+def test_fr06a_ocr_indonesian_receipt_date_is_returned_as_iso(client, tmp_path, monkeypatch):
+    """FR-06a: an explicit Indonesian receipt date survives OCR as an ISO candidate."""
+    from app.classify.model_client import FakeModelClient
+    from app.services import receipts
+
+    monkeypatch.setattr(receipts, "RECEIPT_STORAGE_ROOT", tmp_path)
+    fake = FakeModelClient(
+        [
+            {
+                "amount_idr": 12345,
+                "tx_date": "18/10/2026",
+                "client_name": "Toko Contoh",
+                "invoice_no": "OCR-DATE",
+            }
+        ]
+    )
+    monkeypatch.setattr(receipts, "get_ocr_client", lambda: fake)
+    user_id = _register_login(client, email="ocr-date@example.test", username="ocrdate")
+    _set_paid(user_id)
+    _set_ai_consent(client)
+    uploaded = client.post(
+        f"{API}/transactions/ocr-upload",
+        files={"file": ("receipt.jpg", _jpeg_with_gps(), "image/jpeg")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["candidate_fields"] == {
+        "amount_idr": 12345,
+        "tx_date": "2026-10-18",
+        "client_name": "Toko Contoh",
+        "invoice_no": "OCR-DATE",
+    }
+    assert "YYYY-MM-DD" in receipts._ocr_messages(b"image", "image/jpeg")[0]["content"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-10-18", "2026-10-18"),
+        ("18/10/2026", "2026-10-18"),
+        ("01/02/2026", "2026-02-01"),
+        ("29/02/2024", "2024-02-29"),
+        ("29/02/2026", None),
+        ("31/04/2026", None),
+        ("2026-02-29", None),
+        ("18-10-2026", None),
+        ("1/2/2026", None),
+        (None, None),
+        (123, None),
+    ],
+)
+def test_fr06a_ocr_date_validation(value, expected):
+    """FR-06a: accepted dates are strict ISO or DD/MM/YYYY calendar dates."""
+    from app.services import receipts
+
+    columns = receipts._parse_candidates({"tx_date": value})
+    assert receipts._public_candidates(columns)["tx_date"] == expected
+
+
 def test_tc_ocr_strips_gps_owner_get_is_private_and_confirm_uses_user_values(
     client, tmp_path, monkeypatch
 ):

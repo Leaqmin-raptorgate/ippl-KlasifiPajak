@@ -30,6 +30,7 @@ Contract: API v1.3.3.
 
 ### Fixed
 
+- OCR normalizes valid Indonesian receipt dates (`DD/MM/YYYY`) to ISO dates.
 - The annual workpaper and dashboard show the active ruleset’s KAP/KJS with the
   self-payment label. The bundled `411128-420` cites the DJP Coretax payment
   manual, Table 2; the recap reports source availability.
