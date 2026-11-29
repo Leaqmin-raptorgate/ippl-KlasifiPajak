@@ -29,7 +29,7 @@ the MySQL image that provisions the runtime database account.
    distinct database passwords and a random `JWT_SECRET` of at least 32
    bytes. Set `FRONTEND_BASE_URL` to the public HTTPS origin.
 2. Point your HTTPS reverse proxy at the host port set by `KP_WEB_PORT`
-   (8080 by default). The API sets Secure session cookies in production, so
+   (10500 by default). The API sets Secure session cookies in production, so
    use the HTTPS URL to log in. The CasaOS tile opens the direct web port by
    default.
 3. Validate the project and start it with Compose, or use the rendered file
@@ -46,6 +46,32 @@ the MySQL image that provisions the runtime database account.
    ```sh
    (umask 077; docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config > private-casaos.yml)
    ```
+
+## VPS reverse proxy
+
+Use `https://klasifipajak.putrahomelab.com` as `FRONTEND_BASE_URL`. The VPS
+terminates public HTTPS on port 443 and reaches the CasaOS frontend on port 10500. Allow the VPS source address to reach that port through the existing
+origin whitelist. If your private route gives the VPS a different upstream
+address, use that address with port 10500.
+
+Add this location inside the VPS HTTPS virtual host for
+`klasifipajak.putrahomelab.com`:
+
+```nginx
+location / {
+    client_max_body_size 10m;
+    proxy_pass http://192.168.5.10:10500;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
+```
+
+The same virtual host serves browser traffic and
+`POST /api/v1/webhooks/payment`. In the Midtrans Sandbox dashboard, set the
+Payment Notification URL to
+`https://klasifipajak.putrahomelab.com/api/v1/webhooks/payment`. Allow Midtrans
+to POST to that route directly through the public HTTPS listener.
 
 ### CasaOS Environment Variables panel
 
