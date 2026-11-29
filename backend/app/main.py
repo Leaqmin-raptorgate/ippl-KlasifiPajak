@@ -56,6 +56,13 @@ app.add_middleware(
 
 install_error_handler(app)
 
+
+@app.get("/healthz", include_in_schema=False)
+def healthz() -> dict[str, str]:
+    """Report process liveness without exposing the development engine routes."""
+    return {"status": "ok"}
+
+
 if not settings.is_production:
     app.include_router(engine_router)
 app.include_router(app_router, prefix="/api/v1")

@@ -21,10 +21,10 @@ _MIN_JWT_SECRET_LEN = 32
 
 
 def _cors_origins() -> tuple[str, ...]:
-    if os.environ.get("APP_ENV") == "production":
-        return ("https://app.klasifipajak.id",)
     raw = os.environ.get("CORS_ORIGINS", "")
     extra = tuple(origin.strip() for origin in raw.split(",") if origin.strip())
+    if os.environ.get("APP_ENV") == "production":
+        return extra or ("https://app.klasifipajak.id",)
     return DEFAULT_ORIGINS + extra
 
 

@@ -58,6 +58,7 @@ _ALREADY_CONFIRMED = "Struk ini sudah dikonfirmasi menjadi satu transaksi."
 _JPEG_MAGIC = b"\xff\xd8\xff"
 _PNG_MAGIC = b"\x89PNG"
 _DATE_TEXT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_INDONESIAN_DATE_TEXT = re.compile(r"^([0-9]{2})/([0-9]{2})/([0-9]{4})$")
 _BIGINT_MAX = 9_223_372_036_854_775_807
 
 OCR_RESPONSE_SCHEMA: dict[str, Any] = {
@@ -520,6 +521,7 @@ def _ocr_messages(encoded: bytes, mime: str) -> list[dict[str, Any]]:
             "content": (
                 "Extract fields from one receipt image. "
                 "Return JSON with amount_idr, tx_date, client_name, and invoice_no. "
+                "Return tx_date in YYYY-MM-DD format. "
                 "Use null when a field is not readable. Do not calculate tax."
             ),
         },
@@ -558,12 +560,18 @@ def _amount_or_none(value: Any) -> int | None:
 
 
 def _date_or_none(value: Any) -> date | None:
-    if not isinstance(value, str) or _DATE_TEXT.fullmatch(value) is None:
+    if not isinstance(value, str):
         return None
     try:
-        return date.fromisoformat(value)
+        if _DATE_TEXT.fullmatch(value):
+            return date.fromisoformat(value)
+        match = _INDONESIAN_DATE_TEXT.fullmatch(value)
+        if match:
+            day, month, year = (int(part) for part in match.groups())
+            return date(year, month, day)
     except ValueError:
         return None
+    return None
 
 
 def _text_or_none(value: Any, limit: int) -> str | None:

@@ -7,7 +7,7 @@ services:
       MYSQL_PASSWORD: klasifipajak
       MYSQL_ROOT_PASSWORD: root
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${KP_MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/01-init-users.sql:ro
@@ -18,6 +18,7 @@ services:
       retries: 20
 
   test:
+    image: klasifipajak-dev-test:local
     build:
       context: .
       args:
@@ -45,6 +46,7 @@ services:
 
   # One-shot schema apply (HB-18). API depends on this succeeding.
   migrate:
+    image: klasifipajak-dev-migrate:local
     build: .
     working_dir: /app/backend
     command: ["alembic", "upgrade", "head"]
@@ -60,6 +62,7 @@ services:
 
   # Development API. Host port 8000 binds to localhost and must never be published.
   api:
+    image: klasifipajak-dev-api:local
     build: .
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
@@ -110,6 +113,7 @@ services:
 
   # Vite dev server. Host port 5173 binds to localhost.
   frontend:
+    image: klasifipajak-dev-frontend:local
     build: ./frontend
     ports:
       - "127.0.0.1:5173:5173"
@@ -125,3 +129,7 @@ services:
 volumes:
   mysql_data:
   frontend_node_modules:
+
+x-casaos:
+  title:
+    en_us: KlasifiPajak Dev

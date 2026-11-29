@@ -113,5 +113,5 @@ demo freeze. Never run against production keys.
 ## Open decisions
 
 See [open-decisions.md](open-decisions.md). Still open for a developer answer:
-OD-3 (live KAP/KJS), OD-5 (entity-type beyond `orang_pribadi`), OD-10 (typed
-decision model). OD-6 is closed by D-11.
+OD-5 (entity-type beyond `orang_pribadi`) and OD-10 (typed decision model).
+OD-3 is closed by the owner’s 2026-11-29 workpaper decision; OD-6 is closed by D-11.

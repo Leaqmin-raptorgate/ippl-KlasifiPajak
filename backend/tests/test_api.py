@@ -4,6 +4,7 @@ The point of these is section 3.3: the served figure equals the engine result
 field for field, and the January digest equals the document's normative vector.
 """
 
+import subprocess
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -77,6 +78,39 @@ def test_health_reports_ok_only():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_production_healthz_and_configured_frontend_origin(monkeypatch):
+    """Load production routing before import, like the deployed Uvicorn process."""
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("JWT_SECRET", "local-test-secret-for-production-config-only")
+    monkeypatch.setenv("CORS_ORIGINS", " https://demo.example.test ")
+    code = """
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+with TestClient(app) as client:
+    health = client.get("/healthz")
+    assert health.status_code == 200, health.text
+    assert health.json() == {"status": "ok"}
+    for method, path in [("GET", "/health"), ("GET", "/ruleset"), ("POST", "/snapshot")]:
+        assert client.request(method, path).status_code == 404, path
+    for origin, status in [("https://demo.example.test", 200), ("https://other.example.test", 400)]:
+        response = client.options(
+            "/api/v1/auth/login",
+            headers={"Origin": origin, "Access-Control-Request-Method": "POST"},
+        )
+        assert response.status_code == status, response.text
+        if status == 200:
+            assert response.headers["access-control-allow-origin"] == origin
+"""
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+        timeout=30,
+    )
 
 
 def test_ruleset_is_served_from_data_not_inlined():

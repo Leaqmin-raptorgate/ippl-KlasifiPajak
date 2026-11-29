@@ -175,6 +175,58 @@ def test_tc_pdf_requires_paid_entitlement_and_renders_locked_disclaimer(
     )
 
 
+def test_fr33_workpaper_uses_active_ruleset_code(client, tmp_path, monkeypatch):
+    """FR-33: recap and PDF use the active code, including a source-free custom ruleset."""
+    from app.engine.ruleset.load import default_ruleset_path
+
+    data = json.loads(default_ruleset_path().read_text(encoding="utf-8"))
+    data["kap_kjs"] = "TEST-987654-321"
+    for key in ("kap_kjs_note", "kap_kjs_source", "kap_kjs_status", "kap_kjs_label"):
+        data.pop(key, None)
+    path = tmp_path / "custom-ruleset.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv("RULESET_PATH", str(path))
+    user_id = _register_login(client, email="custom-code@example.test", username="customcode")
+    _profile(client)
+    _set_paid(user_id)
+
+    response = client.get(f"{API}/recap/2026")
+    assert response.status_code == 200, response.text
+    assert response.json()["kap_kjs"] == "TEST-987654-321"
+    assert response.json()["kap_kjs_label"] is None
+    assert response.json()["kap_kjs_source"] is None
+    pdf = client.post(f"{API}/recap/2026/pdf")
+    assert pdf.status_code == 200, pdf.text
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf.content)).pages)
+    assert "TEST-987654-321" in text
+    assert "411128-420" not in text
+    assert "PPh Final UMKM Setor Sendiri" not in text
+    assert "Sumber sekunder, belum dikonfirmasi" not in text
+    assert "DJP Coretax" not in text
+    assert DISCLAIMER in text
+
+
+def test_fr33_bundled_payment_code_and_source(client):
+    """FR-33: the bundled self-payment code is sourced to the DJP Coretax manual."""
+    ruleset = client.get("/ruleset")
+    assert ruleset.status_code == 200, ruleset.text
+    assert ruleset.json()["kap_kjs"] == "411128-420"
+    user_id = _register_login(client, email="bundled-code@example.test", username="bundledcode")
+    _profile(client)
+    _set_paid(user_id)
+    response = client.get(f"{API}/recap/2026")
+    assert response.status_code == 200, response.text
+    assert response.json()["kap_kjs"] == ruleset.json()["kap_kjs"]
+    assert response.json()["kap_kjs_label"] == "PPh Final UMKM Setor Sendiri"
+    pdf = client.post(f"{API}/recap/2026/pdf")
+    assert pdf.status_code == 200, pdf.text
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf.content)).pages)
+    assert "KAP/KJS 411128-420 — PPh Final UMKM Setor Sendiri" in text
+    assert "DJP" in text and "Coretax" in text and "Tabel 2" in text
+    assert "Sumber sekunder, belum dikonfirmasi" not in text
+    assert DISCLAIMER in text
+
+
 def test_tc_pdf_refuses_or_rebuilds_stale_snapshot_before_rendering(client):
     """TC-OFFLINE-PDF-STALE, FR-31: a stale snapshot is never emitted as current."""
     user_id = _register_login(client, email="offline-stale@example.test", username="offlinestale")
@@ -267,6 +319,64 @@ def test_tc_ocr_paid_gate_consent_and_8mb_limit_leave_no_files(client, tmp_path,
     assert oversize.status_code == 422
     assert oversize.json()["error"]["code"] == "IMAGE_EXCEEDS_SIZE_LIMIT"
     assert list(tmp_path.rglob("*")) == []
+
+
+def test_fr06a_ocr_indonesian_receipt_date_is_returned_as_iso(client, tmp_path, monkeypatch):
+    """FR-06a: an explicit Indonesian receipt date survives OCR as an ISO candidate."""
+    from app.classify.model_client import FakeModelClient
+    from app.services import receipts
+
+    monkeypatch.setattr(receipts, "RECEIPT_STORAGE_ROOT", tmp_path)
+    fake = FakeModelClient(
+        [
+            {
+                "amount_idr": 12345,
+                "tx_date": "18/10/2026",
+                "client_name": "Toko Contoh",
+                "invoice_no": "OCR-DATE",
+            }
+        ]
+    )
+    monkeypatch.setattr(receipts, "get_ocr_client", lambda: fake)
+    user_id = _register_login(client, email="ocr-date@example.test", username="ocrdate")
+    _set_paid(user_id)
+    _set_ai_consent(client)
+    uploaded = client.post(
+        f"{API}/transactions/ocr-upload",
+        files={"file": ("receipt.jpg", _jpeg_with_gps(), "image/jpeg")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["candidate_fields"] == {
+        "amount_idr": 12345,
+        "tx_date": "2026-10-18",
+        "client_name": "Toko Contoh",
+        "invoice_no": "OCR-DATE",
+    }
+    assert "YYYY-MM-DD" in receipts._ocr_messages(b"image", "image/jpeg")[0]["content"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-10-18", "2026-10-18"),
+        ("18/10/2026", "2026-10-18"),
+        ("01/02/2026", "2026-02-01"),
+        ("29/02/2024", "2024-02-29"),
+        ("29/02/2026", None),
+        ("31/04/2026", None),
+        ("2026-02-29", None),
+        ("18-10-2026", None),
+        ("1/2/2026", None),
+        (None, None),
+        (123, None),
+    ],
+)
+def test_fr06a_ocr_date_validation(value, expected):
+    """FR-06a: accepted dates are strict ISO or DD/MM/YYYY calendar dates."""
+    from app.services import receipts
+
+    columns = receipts._parse_candidates({"tx_date": value})
+    assert receipts._public_candidates(columns)["tx_date"] == expected
 
 
 def test_tc_ocr_strips_gps_owner_get_is_private_and_confirm_uses_user_values(

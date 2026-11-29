@@ -39,6 +39,10 @@ def load_ruleset(path: Path | None = None) -> Ruleset:
     for key in ("spouse_in_band", "spouse_in_cap"):
         if not isinstance(data[key], bool):
             raise ValueError(f"{key} must be true or false")
+    for key in ("kap_kjs_source", "kap_kjs_label"):
+        value = data.get(key)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{key} must be a string or null")
     rate_str = data.get("rate_label") or "{}/{}".format(
         data["final_rate_numerator"], data["final_rate_denominator"]
     )
@@ -52,6 +56,8 @@ def load_ruleset(path: Path | None = None) -> Ruleset:
         eligibility_cap_idr=data["eligibility_cap_idr"],
         ineligible_when=data["ineligible_when"],
         kap_kjs=data["kap_kjs"],
+        kap_kjs_source=(data.get("kap_kjs_source") or "").strip() or None,
+        kap_kjs_label=(data.get("kap_kjs_label") or "").strip() or None,
         rounding_rule=rounding_rule,
         spouse_in_band=data["spouse_in_band"],
         spouse_in_cap=data["spouse_in_cap"],
