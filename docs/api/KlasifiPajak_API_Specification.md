@@ -379,7 +379,7 @@ Illustrative JSON in this section is not a hash vector. Where `input_hash` appea
 
 ### 5.1 `POST /auth/register`
 
-Public. `email` and `username` are required. Both are trimmed. Email must pass a simple shape check: one `@`, non-empty local and domain, domain contains a dot, length ≤ 254, no mid-string whitespace; otherwise `422` `INVALID_EMAIL`. Uniqueness uses the casefolded form, so `User@Example.com` matches `user@example.com`. Password length is at least 10 characters, with no composition rules. Passwords are hashed with argon2id (m=19456 KiB, t=2, p=1) or bcrypt cost ≥ 12 if argon2 is unavailable (SRS FR-37). No session is created. Rate limit: 5 requests per client IP per 15 minutes (`429` `RATE_LIMITED`).
+Public. `email` and `username` are required. Both are trimmed. Email must pass a simple shape check: one `@`, non-empty local and domain, domain contains a dot, length ≤ 254, no mid-string whitespace; otherwise `422` `INVALID_EMAIL`. Uniqueness uses the casefolded form, so `User@Example.com` matches `user@example.com`. Password length is at least 10 characters, with no composition rules. Passwords are hashed with argon2id (m=19456 KiB, t=2, p=1) or bcrypt cost ≥ 12 if argon2 is unavailable (SRS FR-37). Registration creates an unverified account and schedules a verification email. The account can request a new link if delivery fails. No session is created. Rate limit: 5 requests per client IP per 15 minutes (`429` `RATE_LIMITED`).
 
 ```json
 {
@@ -427,6 +427,8 @@ Add `"token"` only for `X-Client-Type: non-browser`.
 
 `401` `INVALID_CREDENTIALS`: "Identitas atau kata sandi tidak valid." The same message is used for an unknown identifier and a wrong password.
 
+`403` `EMAIL_NOT_VERIFIED` is returned after a correct password when the account requires email verification. Accounts created before the migration retain access through an exemption. The migration does not record them as verified.
+
 `429` `RATE_LIMITED`: "Terlalu banyak percobaan. Coba lagi dalam 15 menit." This applies to login and to `POST /auth/password-reset/request`. The limit is 5 requests for one normalized identifier, and 20 requests from one client IP, in any 15-minute window. The reset route checks the limit before it returns the generic message.
 
 ### 5.2.1 Google OIDC (designed, deferred — not built in v1)
@@ -454,6 +456,13 @@ Attach Google to the current account under the same verified-email rules.
 Unlink. `409` `LAST_LOGIN_METHOD`: “Tidak dapat melepas Google karena ini satu-satunya metode masuk.” Clearing `google_sub` is allowed only when `password_hash IS NOT NULL`.
 
 When this design is built, `GET /auth/me` adds `"auth_methods": { "password": true, "google": false }`. Password-reset confirm (§5.5) may set a first password when `password_hash` was NULL.
+
+### 5.2.2 Email verification
+
+- `POST /auth/email-verification/resend` accepts `{ "email": "user@example.com" }`. It returns the same `200` acknowledgement for eligible, verified, exempt, and unknown accounts. Eligible accounts receive a new link that supersedes prior links. The limit is 5 requests per email identity and 20 requests per client IP within a 15-minute bucket.
+- `POST /auth/email-verification/confirm` accepts `{ "token": "example-token" }`. It returns `200` once and records the verification time atomically. An expired, invalid, or reused token returns `400 TOKEN_INVALID_OR_EXPIRED`. Successful verification is followed by password sign-in.
+
+The verification link opens `<FRONTEND_BASE_URL>/verifikasi-surel#token=…`. Verification tokens expire after 24 hours and are stored as SHA-256 hashes.
 
 ### 5.3 `POST /auth/logout`
 
@@ -520,7 +529,7 @@ Revokes every session of the caller except the current `jti`. `200` is `{ "revok
 }
 ```
 
-The token is high-entropy, expires in 30 minutes, and is stored as SHA-256. The plaintext is not stored.
+The token is high-entropy, expires in 30 minutes, and is stored as SHA-256. The email includes a link to `<FRONTEND_BASE_URL>/atur-ulang#token=…`. The browser loads the token from the link and asks for the new password.
 
 ### 5.5 `POST /auth/password-reset/confirm`
 
@@ -780,7 +789,7 @@ One receipt image confirms into exactly one transaction. A second confirm of the
 
 ### 5.20 `GET /tax/dashboard`
 
-Query `tax_year`. `200` includes `metadata` (`ruleset_id`, `effective_date`, `rounding_rule`, `disclaimer`), `thresholds`, and `monthly_summaries`.
+Query `tax_year`. `200` includes `metadata` (`ruleset_id`, `effective_date`, `as_of_date`, `rounding_rule`, `disclaimer`), `thresholds`, and `monthly_summaries`. `as_of_date` is the Jakarta calendar cutoff applied to the selected year's snapshots (`YYYY-MM-DD`), or `null` when no applicable cutoff has been computed.
 
 Thresholds include:
 
@@ -935,7 +944,7 @@ The Status API host is `https://api.sandbox.midtrans.com` unless `MIDTRANS_IS_PR
 - **Cannot be reached or answers an error** (timeout, connection failure, a non-2xx HTTP answer, an unreadable body, or any body `status_code` other than `200`, `201`, `202` and `407`): nothing is granted, no payment event is stored, and the order is not marked settled. The response is `503` `PAYMENT_GATEWAY_UNAVAILABLE`, the same code and message used when the server key does not fit `MIDTRANS_IS_PRODUCTION`, so Midtrans sends the notice again. Midtrans retries a `503` up to four times; the retried notice settles the order once the Status API answers.
 - **Answers and disagrees** (for example the notice says `settlement` and the Status API says `pending`, `expire`, a different amount, or a `status_code` other than `"200"`): nothing is granted, no payment event is stored, and the response is `409` `PAYMENT_STATUS_MISMATCH`. Midtrans may deliver the notice again, and a later notice that the Status API confirms can still settle the order.
 
-This build keeps these checks: a valid signature, an order that exists, an amount that matches, `status_code == "200"` for a settlement, Status API agreement for a settlement that would grant access, and duplicate events that are idempotent. The signature does not cover `transaction_status`, which is why the Status API is the source of truth for a settlement. The live sandbox check, with real sandbox keys, is still to be run; the automated tests use a fake adapter and make no network call.
+The release checks the signature, order, amount, status code, and Status API agreement before granting access. Duplicate events are idempotent. The deployed Sandbox checkout was verified on the preceding release. Automated payment tests use a fake adapter.
 
 Midtrans retries a notification that does not get a 2xx response. A `400` and a `404` are retried twice, a `500` once, a `503` four times, and other failures up to five times, spaced from about 2 minutes to 3.5 hours. The `400` for a settlement whose `status_code` is not `"200"` is therefore delivered again a few times. Those repeats are harmless because nothing was stored.
 
@@ -958,6 +967,8 @@ Map `settlement`, and `capture` with `fraud_status=accept`, to settlement. Map `
 
 Transitions are idempotent: a duplicate adds no days; a pending or terminal failure cannot reverse a settlement; late settlement after expiry or failure activates. A new settlement sets `valid_until = max(now_utc, current_valid_until_utc) + 30 days`. Record the raw status. Verify signature first, then find the order and compare amount; store the event and update the order and entitlement in one transaction. A deleted account is not revived. Midtrans sends `transaction_time` as `YYYY-MM-DD HH:MM:SS` in WIB (GMT+7); a value without an offset is read as WIB and stored as naive UTC, so `2026-10-18 17:30:00` is stored as `2026-10-18 10:30:00`. An ISO value with `Z` or an offset is converted to naive UTC; a missing or unreadable value stays the receipt time, and paid days still start from the receipt time.
 
+The first verified settlement of an owned order adds one receipt-delivery job to the same database transaction. An API background worker sends the email with the order ID, plan, amount, and subscription end date using the configured SMTP account. Delivery delays and retries leave entitlement active. Replayed notifications do not enqueue another job.
+
 `200`: `{ "acknowledged": true, "idempotent_duplicate": false }`. Invalid signatures return `401 INVALID_WEBHOOK_SIGNATURE`. A missing, empty, or non-string `transaction_status`, a `transaction_status` longer than 255 characters, or a non-string `fraud_status` returns `400 INVALID_WEBHOOK_STATUS`. A `gross_amount` that does not match `[0-9]+(\.0{1,2})?`, such as `"25000.50"` or `"abc"`, returns `400 INVALID_ORDER_AMOUNT`. Amount mismatch returns `400 ORDER_AMOUNT_MISMATCH`. Unknown order after a valid signature returns `404 ORDER_NOT_FOUND`. A server key that does not fit `MIDTRANS_IS_PRODUCTION` (a sandbox key with the production flag, or the reverse) returns `503` `PAYMENT_GATEWAY_UNAVAILABLE`, so Midtrans retries. A Status API that cannot be reached or answers an error returns the same `503`. A Status API answer that disagrees with a settlement notice returns `409` `PAYMENT_STATUS_MISMATCH`.
 
 Error messages:
@@ -970,7 +981,7 @@ Error messages:
 - `409` `PAYMENT_STATUS_MISMATCH`: "Status pembayaran di Midtrans tidak sesuai dengan notifikasi."
 - `503` `PAYMENT_GATEWAY_UNAVAILABLE`: "Layanan pembayaran belum tersedia. Coba lagi nanti."
 
-Configure the HTTPS Payment Notification URL in Midtrans MAP settings. The sandbox notification behavior still needs verification.
+Configure the HTTPS Payment Notification URL in Midtrans MAP settings. Recheck receipt delivery when deploying this release.
 
 ### 5.31 `POST /test-support/subscription-override`
 

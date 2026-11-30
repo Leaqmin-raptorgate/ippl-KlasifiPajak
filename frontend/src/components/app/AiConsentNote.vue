@@ -5,6 +5,7 @@ import { ApiFailure } from "@/lib/api";
 import { useSessionStore } from "@/stores/session";
 
 const session = useSessionStore();
+withDefaults(defineProps<{ ringkas?: boolean }>(), { ringkas: false });
 const sibuk = ref(false);
 const pesan = ref("");
 
@@ -35,7 +36,16 @@ async function ubah(event: Event) {
 
 <template>
   <div class="catatan">
-    <label class="pilihan">
+    <p v-if="ringkas" class="pesan">
+      AI bersifat opsional.
+      {{
+        session.persetujuanAi
+          ? "Persetujuan AI aktif."
+          : "Aktifkan persetujuan untuk memakai fitur AI."
+      }}
+      <RouterLink to="/profil#privasi-ai">Buka pengaturan privasi dan AI</RouterLink>
+    </p>
+    <label v-else class="pilihan">
       <input type="checkbox" :checked="session.persetujuanAi" :disabled="sibuk" @change="ubah" />
       <span class="naskah">{{ TEKS_PERSETUJUAN }}</span>
     </label>

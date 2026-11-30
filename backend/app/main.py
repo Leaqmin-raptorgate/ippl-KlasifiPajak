@@ -4,6 +4,7 @@ Bagian A is the engine on the loopback interface; Bagian B is the authenticated
 application surface under ``/api/v1``. Bagian A is not mounted in production.
 """
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 
@@ -23,6 +24,7 @@ from app.api.routes_test_support import router as test_support_router
 from app.api.upload_limit import UploadSizeLimitMiddleware
 from app.config.settings import Settings
 from app.db import init_db
+from app.services.receipt_mail import run_receipt_worker
 
 settings = Settings()
 
@@ -31,7 +33,13 @@ settings = Settings()
 async def lifespan(_: FastAPI):
     refuse_non_loopback_test_bind(os.environ.get("BIND_HOST"))
     init_db()
-    yield
+    stop = asyncio.Event()
+    worker = asyncio.create_task(run_receipt_worker(stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        await worker
 
 
 app = FastAPI(

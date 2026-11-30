@@ -412,6 +412,7 @@ onMounted(async () => {
 
 <template>
   <div class="page">
+    <p v-if="route.query.tersimpan === '1' && row" role="status">Transaksi tersimpan.</p>
     <div v-if="!row" class="col">
       <AppCard class="kosong">
         <div class="kosong-isi">
@@ -512,10 +513,8 @@ onMounted(async () => {
             <SourceTag v-if="!perluJawab" :sumber="row.source" />
           </div>
           <p v-if="perluJawab" class="asal">
-            Tidak ada aturan yang cocok pada keterangan baris ini, jadi
-            {{ KATEGORI_LABEL[row.category] }} hanya kategori sementara. Angka
-            <span class="figure">{{ rupiah(row.amount_idr) }}</span> masih menunggu jawaban Anda;
-            begitu kategorinya ditetapkan, mesin menghitung ulang.
+            <span class="figure">{{ rupiah(row.amount_idr) }}</span> menunggu jawaban Anda dan belum
+            masuk perhitungan. Pilih perlakuan yang sesuai di bawah.
           </p>
           <p v-else class="asal">
             Kategori ini masuk lewat {{ SUMBER_LABEL[row.source] }}. Sumbernya selalu ikut
@@ -526,12 +525,9 @@ onMounted(async () => {
         <p v-if="galat" class="catatan" role="alert">{{ galat }}</p>
 
         <div v-if="perluJawab" class="menunggu">
-          <p class="menunggu-judul">Angka ini belum final</p>
+          <p class="menunggu-judul">Menunggu jawaban · Belum masuk perhitungan</p>
           <p class="yakin">
-            Omzet dan pajak baris ini dihitung sebagai {{ KATEGORI_LABEL[row.category] }} sementara.
-            Selama pertanyaan di bawah belum dijawab, perlakuan pajaknya bisa berubah karena
-            pekerjaan yang dikerjakan sendiri dan pekerjaan yang lewat usaha berakhir pada skema
-            yang berbeda.
+            Setelah Anda menjawab, kategori ditetapkan dan kertas kerja diperbarui.
           </p>
         </div>
         <div v-else-if="keyakinanPersen !== null" class="keyakinan">

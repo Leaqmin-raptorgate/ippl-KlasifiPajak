@@ -1,6 +1,9 @@
 """FR-11: the demo's manual sale is classified as business turnover."""
 
+import pytest
 from test_tax_crud_trace_quota import _auth, _profile, _tx
+
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
 
 
 def test_demo_manual_sale(client):

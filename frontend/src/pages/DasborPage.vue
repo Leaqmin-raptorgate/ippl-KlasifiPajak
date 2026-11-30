@@ -354,6 +354,15 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
+    <p v-if="pajak.dashboard?.metadata.as_of_date" class="basis">
+      Data sampai {{ tanggalPanjang(pajak.dashboard.metadata.as_of_date) }} (Asia/Jakarta).
+    </p>
+
+    <AppCard v-if="pajak.recap && !skemaTidakDihitung" title="PPh Final yang masih perlu dibayar">
+      <p class="figure">{{ rupiah(pajak.recap.total_sisa_bayar_idr) }}</p>
+      <p>Total tahun pajak pada kertas kerja. Lihat rincian per bulan di bawah.</p>
+    </AppCard>
+
     <AppCard class="hero">
       <div class="hero-grid">
         <div class="hero-main">
@@ -380,9 +389,8 @@ onBeforeUnmount(() => {
           </p>
           <div v-if="omzetBelumTerklasifikasi > 0" class="belum-wrap">
             <p class="belum">
-              Dari {{ pita ? rupiah(pita.ytd_usaha_omzet_idr) : "—" }} omzet usaha di pita ini,
-              {{ rupiah(omzetBelumTerklasifikasi) }} masih belum terklasifikasi. Menjawab
-              baris-baris itu akan mengubah angka di atas.
+              {{ rupiah(omzetBelumTerklasifikasi) }} menunggu jawaban dan belum masuk perhitungan.
+              Tinjau transaksi untuk menetapkan kategorinya.
             </p>
             <AppButton
               to="/transaksi?kategori=pending"
@@ -390,7 +398,7 @@ onBeforeUnmount(() => {
               size="sm"
               icon="helpCircle"
             >
-              Jawab pertanyaan
+              Tinjau transaksi
             </AppButton>
           </div>
           <AppMeter

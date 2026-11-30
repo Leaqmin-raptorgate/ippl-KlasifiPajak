@@ -13,6 +13,8 @@ from app.engine import Transaction, compute
 from app.models import MonthSnapshot, Profile
 from app.services.snapshots_store import freeze_today_jakarta
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 
 @pytest.mark.parametrize("description", ["konsejuk", "terjualah", "tokoferol", "pelayanan bebas"])
 def test_fr11_rule_terms_require_word_boundaries(description):

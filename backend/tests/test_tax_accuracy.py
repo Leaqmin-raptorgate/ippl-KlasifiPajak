@@ -19,6 +19,8 @@ from app.services.dashboard import _prior_combined
 from app.services.snapshots_store import freeze_today_jakarta, profile_to_engine
 from app.services.subscription import is_paid_active
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 
 @pytest.mark.parametrize(
     ("new", "aggregate", "user", "spouse", "source", "gross", "ineligible"),

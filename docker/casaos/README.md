@@ -25,9 +25,10 @@ the MySQL image that provisions the runtime database account.
 
 ## Configure and install
 
-1. Copy [env.example](env.example) to a private file on the deploy host. Set
-   distinct database passwords and a random `JWT_SECRET` of at least 32
-   bytes. Set `FRONTEND_BASE_URL` to the public HTTPS origin.
+1. Prepare a private production Compose YAML. For the first import, the
+   existing private environment file or [env.example](env.example) can supply
+   the settings. Use distinct database passwords, a random `JWT_SECRET` of
+   at least 32 bytes, and the public HTTPS origin as `FRONTEND_BASE_URL`.
 2. Point your HTTPS reverse proxy at `KP_WEB_BIND_IP:KP_WEB_PORT`, which
    defaults to `192.168.5.10:10500`. Only the frontend publishes a host port.
    The CasaOS tile opens this HTTP address. Use the public HTTPS URL to log in
@@ -54,20 +55,25 @@ the MySQL image that provisions the runtime database account.
    stopped. Preserve the receipt directory ownership and keep the old volumes
    until you have verified the restored data.
 
-4. Validate the project and start it with Compose, or use the rendered file
-   as the CasaOS import input:
+4. Render the production template once into an access-restricted folder
+   outside the repository. The output contains the actual credentials in each
+   service's `environment` section.
 
    ```sh
-   docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config --quiet
-   docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml up -d --wait
+   (umask 077; docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config > /path/to/private/klasifipajak.casaos.yml)
+   docker compose --env-file /dev/null -f /path/to/private/klasifipajak.casaos.yml config --quiet
    ```
 
-   For CasaOS Custom Install, render `docker-compose.casaos.yml` and import the
-   result through the dashboard. It supplies the Docker Image for each service
-   and the `KlasifiPajak` title. The rendered YAML contains resolved credentials.
+   For CasaOS, import the private YAML through **Custom Install** and use the
+   existing project identity and storage paths when updating an installation.
+   Edit subsequent settings in the service's **Environment Variables** panel.
+   Keep a private backup of the active configuration to carry those edits into
+   later upgrades.
+
+   For a terminal-managed installation, start the same private YAML:
 
    ```sh
-   (umask 077; docker compose --env-file /path/to/private.env -f docker-compose.casaos.yml config > private-casaos.yml)
+   docker compose --env-file /dev/null -f /path/to/private/klasifipajak.casaos.yml up -d --wait --pull never
    ```
 
 ## VPS reverse proxy
@@ -102,7 +108,7 @@ to POST to that route directly through the public HTTPS listener.
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API               | `APP_ENV=production`, `JWT_SECRET`, `FRONTEND_BASE_URL`, and `KP_DB_PASSWORD` for the runtime database user                                             |
 | API               | `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL_CLASSIFIER`, `AI_MODEL_OCR`, `AI_MODEL_ASSISTANT` for 9router                                                |
-| API               | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` for password-reset delivery                                                     |
+| API               | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` for verification, password reset, and subscription receipts                     |
 | API               | `MIDTRANS_IS_PRODUCTION=false`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, and `MIDTRANS_SIGNATURE_KEY` if your sandbox has a separate signature key |
 | Frontend          | `API_PROXY_TARGET=http://api:8000`                                                                                                                      |
 | MySQL and migrate | Leave the provisioned database credentials in sync. Changing the environment alone does not change credentials in an existing MySQL volume.             |
@@ -121,7 +127,18 @@ the API container.
 
 ## Verify the host
 
-Open the public HTTPS URL, register or log in, and reload
-`/langganan/kembali` directly. Check that `/healthz` returns JSON. Confirm
-receipt persistence across API recreation before using the host for the live
-demo.
+Open the public HTTPS URL and check that `/healthz` returns JSON. Verify a
+new test account by email and sign in, then check password reset with the
+received link. Settle a Sandbox order and check its return page, entitlement,
+and receipt mail. Confirm uploaded receipt persistence across API recreation.
+
+## Roll back an update
+
+Before applying migrations, record the current source revision and image IDs.
+Save the active YAML, a MySQL dump, and a backup of the receipt directory
+somewhere private. If the update cannot pass the smoke checks, stop incoming
+traffic and the API before restoring the previous source and images. For a
+database rollback, restore the matching pre-update dump and receipt backup in
+the same maintenance window. Preserving any writes made since the backup
+requires a separate recovery decision. Restart with the saved YAML and repeat
+the health and sign-in checks.

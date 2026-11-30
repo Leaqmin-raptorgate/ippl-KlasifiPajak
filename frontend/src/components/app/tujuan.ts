@@ -16,7 +16,7 @@ export const TUJUAN: Tujuan[] = [
 ];
 
 /** Reachable from the header and the account menu. */
-export const TUJUAN_SEKUNDER: Tujuan[] = [{ to: "/kuota", label: "Kuota" }];
+export const TUJUAN_SEKUNDER: Tujuan[] = [{ to: "/kuota", label: "Langganan" }];
 
 /** Header order: every destination once, in the order the owner reads them. */
 export const NAVIGASI: Tujuan[] = [...TUJUAN, ...TUJUAN_SEKUNDER];

@@ -16,6 +16,8 @@ from app.payments.adapter import FakeGatewayAdapter, MidtransAdapter
 from app.services import payments
 from app.services.payments import get_gateway_adapter
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 
 def test_local_default_and_trailing_slash(monkeypatch):
     monkeypatch.setenv("APP_ENV", "test")

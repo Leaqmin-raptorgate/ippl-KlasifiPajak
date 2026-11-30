@@ -149,7 +149,7 @@ function hapusPercakapan() {
         >
           <div class="form">
             <div class="info">
-              <AiConsentNote />
+              <AiConsentNote ringkas />
             </div>
 
             <div v-if="riwayat.length" class="thread-bar">

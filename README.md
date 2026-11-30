@@ -51,7 +51,12 @@ npm ci   # ALWAYS npm ci, never npm install (lockfile-locked)
 
 The model ids stay in `AI_MODEL_CLASSIFIER`, `AI_MODEL_OCR`, and `AI_MODEL_ASSISTANT`. They are not fixed in source. On `main` at `bf65f27c7f25794812bf9babf0d86d1f2257fa14`, classifier fallback, receipt OCR, and the assistant each passed through the configurable 9router gateway with model id `xai/grok-4.7` ([issue #29 re-verification](https://github.com/Leaqmin-raptorgate/ippl-KlasifiPajak/issues/29#issuecomment-7056219036)). SMTP password-reset case 8 on that issue was not run.
 
-Set `FRONTEND_BASE_URL` to the frontend base URL outside development or test. The backend sends the finish and error return URLs to Snap. As a fallback, set the Finish and Error URLs in the Midtrans dashboard to `<frontend origin>/langganan/kembali`; some payment methods use dashboard settings.
+Set `FRONTEND_BASE_URL` to the public frontend URL for account links and Snap
+return URLs. New signups verify their address before password sign-in. An
+existing account keeps access through its migration exemption. Configure
+`SMTP_*` for verification, password reset, and payment receipts. The
+[CasaOS guide](docker/casaos/README.md) shows how to import these settings from
+a private Compose YAML.
 
 ### Docker Compose (MySQL + migrate + API + frontend)
 
@@ -151,7 +156,9 @@ The annual recap has no page of its own in the frontend. The dashboard
 
 OCR receipt upload, the Midtrans adapter and webhook, the AI classifier and assistant, and the annual recap PDF are implemented. What is still open:
 
-- **Live Midtrans keys** — use sandbox keys only (D-10). The Status API confirmation of settlements is built and tested with a fake adapter; the live sandbox run is still to do.
+- **Live integration checks** — Sandbox checkout, browser return, and
+  webhook settlement passed on the preceding release. Verify the new
+  account emails and receipt delivery on the deployed candidate.
 - **OD-13** (decided by the owner on 2026-11-23): ordinary bank-deposit or savings interest, personal investment dividends, and personal lottery winnings stay outside the Rp 4,8 miliar test and outside the 0,5% base. The source of the income is decisive. Pasal 58 ayat (1) huruf a counts turnover from business and independent professional services. DJP FAQ 31, pp. 32-33, is the cited basis for dividends received as a shareholder. Deposit interest and lottery prizes are the owner's application of that same source rule. This is an academic project decision, not a tax-adviser sign-off ([open decisions](docs/agile/open-decisions.md)).
 
 ## Available Scripts

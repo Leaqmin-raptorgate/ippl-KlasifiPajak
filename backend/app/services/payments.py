@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.config.settings import frontend_base_url, midtrans_signature_key
-from app.models import PaymentEvent, SubscriptionOrder, User
+from app.models import PaymentEvent, PaymentReceiptMail, SubscriptionOrder, User
 from app.payments.adapter import (
     GatewayUnavailable,
     MidtransAdapter,
@@ -365,6 +365,17 @@ def process_notification(db: Session, payload: dict[str, Any]) -> dict:
                 start = max(instant, owner.valid_until_utc) if owner.valid_until_utc else instant
                 owner.paid_flag = True
                 owner.valid_until_utc = start + PLAN_DURATION
+                db.add(
+                    PaymentReceiptMail(
+                        order_id=order.id,
+                        settled_at=_notice_transaction_time(payload, instant),
+                        subscription_ends_at=owner.valid_until_utc,
+                        sandbox=not _is_production(),
+                        status="pending",
+                        attempts=0,
+                        next_attempt_at=instant,
+                    )
+                )
         elif normalized in {"expire", "fail"} and order.status == "pending":
             # Spec 5.30: expire and fail do not replace each other; the first stays.
             order.status = normalized

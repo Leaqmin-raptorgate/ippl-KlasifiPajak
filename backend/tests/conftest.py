@@ -42,3 +42,16 @@ def fresh_database():
 @pytest.fixture
 def client():
     return TestClient(app)
+
+
+@pytest.fixture
+def verified_registration_mail(monkeypatch):
+    """Verify registrations explicitly for tests unrelated to email verification."""
+    from app.db import SessionLocal
+    from app.services import auth
+
+    def verify(_recipient, token):
+        with SessionLocal() as db:
+            auth.confirm_email_verification(db, token)
+
+    monkeypatch.setattr(auth, "deliver_verification_email", verify)

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.errors import ApiError
 from app.config.settings import Settings
 from app.logging_redaction import get_logger
-from app.models import PasswordResetToken, User
+from app.models import EmailVerificationToken, PasswordResetToken, User
 from app.models import Session as SessionRow
 from app.schemas.account import (
     DeleteAccountIn,
@@ -153,7 +153,9 @@ def enforce_reset_id_rate_limit(db: Session, email: str, user_id: str | None) ->
     _hit(db, key, LOGIN_ID_LIMIT)
 
 
-def register(db: Session, payload: RegisterIn, client_ip: str = "0.0.0.0") -> User:
+def register(
+    db: Session, payload: RegisterIn, client_ip: str = "0.0.0.0", background_tasks: Any = None
+) -> User:
     """Create an account. No session is created."""
     enforce_register_rate_limit(db, client_ip)
     validate_email_shape(payload.email)
@@ -191,7 +193,8 @@ def register(db: Session, payload: RegisterIn, client_ip: str = "0.0.0.0") -> Us
         created_at=now_utc(),
     )
     db.add(user)
-    db.commit()
+    db.flush()
+    _issue_verification(db, user, background_tasks)
     log.info("user registered user_id=%s", user.id)
     return user
 
@@ -220,6 +223,8 @@ def login(
     if not verify_password(payload.password, user.password_hash):
         log.info("login failed for identifier_norm=%s", identifier)
         raise ApiError(401, "INVALID_CREDENTIALS", "Identitas atau kata sandi tidak valid.")
+    if user.email_verified_at is None and not user.email_verification_exempt:
+        raise ApiError(403, "EMAIL_NOT_VERIFIED", "Surel belum diverifikasi.")
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(payload.password)
     issued = now_utc()
@@ -308,6 +313,102 @@ def token_for(user: User, session: SessionRow, settings: Settings) -> str:
         session.expires_at_utc,
         settings.jwt_secret,
     )
+
+
+GENERIC_VERIFICATION_MESSAGE = "Jika surel memerlukan verifikasi, tautan telah dikirimkan."
+
+
+def deliver_verification_email(recipient: str, plaintext: str) -> None:
+    """Attempt verification delivery without exposing tokens or delivery failures."""
+    from app.services.email import SmtpEmailSender
+
+    try:
+        SmtpEmailSender().send_verification(recipient, plaintext)
+    except Exception:
+        log.info("verification mail failed")
+
+
+def _issue_verification(db: Session, user: User, background_tasks: Any = None) -> None:
+    """Replace the current link under a user lock and deliver after committing."""
+    user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if user is None or user.email_verified_at is not None or user.email_verification_exempt:
+        db.rollback()
+        return
+    now = now_utc()
+    db.execute(
+        update(EmailVerificationToken)
+        .where(
+            EmailVerificationToken.user_id == user.id,
+            EmailVerificationToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    plaintext = new_reset_token()
+    db.add(
+        EmailVerificationToken(
+            id=new_id("evt_"),
+            user_id=user.id,
+            token_hash=hash_reset_token(plaintext),
+            expires_at_utc=now + timedelta(hours=24),
+            used_at=None,
+        )
+    )
+    recipient = user.email
+    db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(deliver_verification_email, recipient, plaintext)
+    else:
+        deliver_verification_email(recipient, plaintext)
+
+
+def resend_email_verification(
+    db: Session, email: str, client_ip: str, background_tasks: Any = None
+) -> None:
+    """Rate-limit and generically acknowledge verification resend requests."""
+    validate_email_shape(email)
+    _hit(db, f"verify-ip:{_rate_ip(client_ip)}", LOGIN_IP_LIMIT)
+    user = db.scalar(select(User).where(User.email_norm == normalize_identifier(email)))
+    key = f"verify-id:{user.id}" if user else f"verify-{_unknown_identifier_subject(email)}"
+    _hit(db, key, LOGIN_ID_LIMIT)
+    if user is not None:
+        _issue_verification(db, user, background_tasks)
+    else:
+        hash_reset_token(new_reset_token())
+
+
+def confirm_email_verification(db: Session, token: str) -> None:
+    """Atomically consume a valid verification token and stamp the account."""
+    digest = hash_reset_token(token)
+    user_id = db.scalar(
+        select(EmailVerificationToken.user_id).where(EmailVerificationToken.token_hash == digest)
+    )
+    user = (
+        db.scalar(select(User).where(User.id == user_id).with_for_update())
+        if user_id is not None
+        else None
+    )
+    if user is None:
+        db.rollback()
+        raise ApiError(
+            400, "TOKEN_INVALID_OR_EXPIRED", "Tautan verifikasi tidak sah atau telah kedaluwarsa."
+        )
+    now = now_utc()
+    result = db.execute(
+        update(EmailVerificationToken)
+        .where(
+            EmailVerificationToken.token_hash == digest,
+            EmailVerificationToken.used_at.is_(None),
+            EmailVerificationToken.expires_at_utc >= now,
+        )
+        .values(used_at=now)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        raise ApiError(
+            400, "TOKEN_INVALID_OR_EXPIRED", "Tautan verifikasi tidak sah atau telah kedaluwarsa."
+        )
+    user.email_verified_at = now
+    db.commit()
 
 
 def get_email_sender():
@@ -561,6 +662,10 @@ def delete_account(db: Session, user: User, payload: DeleteAccountIn) -> None:
         )
 
     # Sessions and reset tokens.
+    for row in db.scalars(
+        select(EmailVerificationToken).where(EmailVerificationToken.user_id == user_id)
+    ).all():
+        db.delete(row)
     for row in db.scalars(select(SessionRow).where(SessionRow.user_id == user_id)).all():
         db.delete(row)
     for row in db.scalars(

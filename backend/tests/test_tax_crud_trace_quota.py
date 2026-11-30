@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -25,6 +26,8 @@ from app.services.snapshots_store import (
     today_jakarta,
     transaction_to_engine,
 )
+
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
 
 AUTH = {
     "email": "taxlane@example.com",
@@ -1889,6 +1892,7 @@ def test_tc_argon_asof_future_tx_excluded_from_snapshots_and_dashboard(client):
         assert _tx(client).status_code == 201  # 2026-10-15 usaha 12.5M
 
         before = client.get("/api/v1/tax/dashboard?tax_year=2026").json()
+        assert before["metadata"]["as_of_date"] == "2026-11-02"
         assert before["thresholds"]["pita_500_juta"]["ytd_usaha_omzet_idr"] == 12_500_000
         remaining_before = before["thresholds"]["pita_500_juta"]["remaining_free_band_idr"]
         months_before = [m["month"] for m in before["monthly_summaries"]]

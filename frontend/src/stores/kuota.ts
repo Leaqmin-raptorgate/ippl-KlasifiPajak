@@ -31,6 +31,17 @@ export const useKuotaStore = defineStore("kuota", () => {
   }
 
   let muatBerjalan: Promise<void> | null = null;
+  let generasi = 0;
+
+  function bersihkan() {
+    generasi += 1;
+    muatBerjalan = null;
+    quotas.value = null;
+    status.value = null;
+    orders.value = [];
+    pesan.value = "";
+    bayarPesan.value = "";
+  }
 
   /**
    * The one owner of the Kuota read. A plain call joins a read already in flight,
@@ -48,18 +59,25 @@ export const useKuotaStore = defineStore("kuota", () => {
   }
 
   async function bacaUlang() {
+    const saatIni = generasi;
     pesan.value = "";
     try {
-      quotas.value = await api<Quotas>("/quotas");
+      const hasil = await api<Quotas>("/quotas");
+      if (saatIni !== generasi) return;
+      quotas.value = hasil;
     } catch (error) {
+      if (saatIni !== generasi) return;
       quotas.value = null;
       if (!belumAda(error)) {
         pesan.value = error instanceof ApiFailure ? error.message : "Kuota belum tersedia.";
       }
     }
     try {
-      status.value = await api<SubscriptionStatus>("/subscriptions/status");
+      const hasil = await api<SubscriptionStatus>("/subscriptions/status");
+      if (saatIni !== generasi) return;
+      status.value = hasil;
     } catch (error) {
+      if (saatIni !== generasi) return;
       status.value = null;
       if (!pesan.value && error instanceof ApiFailure && !belumAda(error)) {
         pesan.value = error.message;
@@ -72,8 +90,10 @@ export const useKuotaStore = defineStore("kuota", () => {
         const data = await api<{ items?: SubscriptionOrder[] } | SubscriptionOrder[]>(
           "/subscriptions/orders",
         );
+        if (saatIni !== generasi) return;
         orders.value = Array.isArray(data) ? data : (data.items ?? []);
       } catch {
+        if (saatIni !== generasi) return;
         orders.value = [];
       }
     } else {
@@ -151,6 +171,7 @@ export const useKuotaStore = defineStore("kuota", () => {
     berbayar,
     labelTier,
     muat,
+    bersihkan,
     buatPesanan,
     lepasPesanan,
   };

@@ -178,3 +178,14 @@ describe("useTransaksiStore.ubah (PUT /transactions/{id})", () => {
     expect(tandaiUsang).not.toHaveBeenCalled();
   });
 });
+
+describe("OCR confirmation", () => {
+  it("normalizes the transaction inside the confirmation envelope", async () => {
+    setActivePinia(createPinia());
+    apiMock.mockResolvedValueOnce({ image_id: "img-1", transaction: sampleRow({ id: "tx-ocr" }) });
+    const store = useTransaksiStore();
+    const result = await store.konfirmasiStruk("img-1", {});
+    expect(result.id).toBe("tx-ocr");
+    expect(store.terpilih?.id).toBe("tx-ocr");
+  });
+});

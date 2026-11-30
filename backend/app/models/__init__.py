@@ -59,6 +59,8 @@ class User(Base):
     paid_flag: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     valid_until_utc: Mapped[datetime | None] = mapped_column(_DT6, nullable=True)
     ai_consent_at: Mapped[datetime | None] = mapped_column(_DT6, nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(_DT6, nullable=True)
+    email_verification_exempt: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(_DT6, nullable=False)
 
 
@@ -78,6 +80,18 @@ class PasswordResetToken(Base):
     """ERD ``password_reset_tokens`` (stub until auth reset routes land)."""
 
     __tablename__ = "password_reset_tokens"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at_utc: Mapped[datetime] = mapped_column(_DT6, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(_DT6, nullable=True)
+
+
+class EmailVerificationToken(Base):
+    """Hashed, expiring and single-use email verification tokens."""
+
+    __tablename__ = "email_verification_tokens"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
@@ -351,3 +365,20 @@ class ConfigChangeLog(Base):
     new_value: Mapped[str] = mapped_column(String(255), nullable=False)
     changed_at_utc: Mapped[datetime] = mapped_column(_DT6, nullable=False)
     actor: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class PaymentReceiptMail(Base):
+    """Durable delivery state for one subscription payment receipt (FR-PAY-03)."""
+
+    __tablename__ = "payment_receipt_mail"
+
+    order_id: Mapped[str] = mapped_column(ForeignKey("subscription_orders.id"), primary_key=True)
+    settled_at: Mapped[datetime] = mapped_column(_DT6, nullable=False)
+    subscription_ends_at: Mapped[datetime] = mapped_column(_DT6, nullable=False)
+    sandbox: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(_DT6, nullable=False)
+    claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claimed_until: Mapped[datetime | None] = mapped_column(_DT6, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(_DT6, nullable=True)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Year profile, devices, and account deletion. Entity type is orang pribadi only. */
 import { computed, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppCard from "@/components/ui/AppCard.vue";
 import AppField from "@/components/ui/AppField.vue";
@@ -23,12 +23,15 @@ import { useProfilStore } from "@/stores/profil";
 import { usePanduanStore } from "@/stores/panduan";
 import { useSessionStore } from "@/stores/session";
 import type { ProfileUpdate } from "@/lib/wire";
+import { safeDestination } from "@/lib/flow";
 
 const session = useSessionStore();
 const profil = useProfilStore();
 const panduan = usePanduanStore();
 const kuota = useKuotaStore();
 const router = useRouter();
+const route = useRoute();
+const onboarding = computed(() => route.query.onboarding === "1");
 
 const inisial = computed(
   () => (profil.profile?.name || session.tampilanNama).trim().charAt(0).toUpperCase() || "?",
@@ -346,6 +349,7 @@ async function simpanData() {
     await profil.simpan(body);
     if (session.user) await panduan.muat();
     sedangUbah.value = false;
+    if (onboarding.value) await router.push(safeDestination(route.query.lanjut));
   } catch (error) {
     galat.value = error instanceof ApiFailure ? error.message : "Simpan gagal.";
   }
@@ -373,6 +377,7 @@ const konfirmasiGagal = computed(() =>
 
 onMounted(() => {
   void profil.muat().then(() => {
+    if (onboarding.value && profil.profile && !profil.profile.nib_status) mulaiUbah();
     if (session.user && profil.profile) void panduan.muat();
     else panduan.bersihkan();
   });
@@ -407,6 +412,12 @@ async function jalankanHapus() {
 
 <template>
   <div class="page">
+    <div v-if="onboarding" role="status">
+      <h2>Siapkan profil tahun pajak</h2>
+      <p>
+        Isi status NIB untuk mulai mencatat transaksi. Anda dapat melengkapi jawaban lain nanti.
+      </p>
+    </div>
     <header class="lede">
       <span class="avatar" aria-hidden="true">{{ inisial }}</span>
       <div class="ident">
@@ -562,7 +573,11 @@ async function jalankanHapus() {
           </div>
         </section>
 
-        <section class="sek" aria-labelledby="sek-kini">
+        <section
+          v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
+          class="sek"
+          aria-labelledby="sek-kini"
+        >
           <header class="sek-head">
             <h3 id="sek-kini" class="sek-judul">Omzet dan penghasilan pasangan tahun ini</h3>
             <p class="sek-sub">Angka rupiah bulat. Isi 0 jika tidak ada.</p>
@@ -620,7 +635,11 @@ async function jalankanHapus() {
                 inputmode="numeric"
               />
             </AppField>
-            <AppField label="Usaha pasangan tahun lalu" for-id="p-psu">
+            <AppField
+              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
+              label="Usaha pasangan tahun lalu"
+              for-id="p-psu"
+            >
               <AppInput
                 id="p-psu"
                 v-model="draft.prior_spouse_usaha_idr"
@@ -628,7 +647,11 @@ async function jalankanHapus() {
                 inputmode="numeric"
               />
             </AppField>
-            <AppField label="Pekerjaan bebas pasangan tahun lalu" for-id="p-psp">
+            <AppField
+              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
+              label="Pekerjaan bebas pasangan tahun lalu"
+              for-id="p-psp"
+            >
               <AppInput
                 id="p-psp"
                 v-model="draft.prior_spouse_pekerjaan_bebas_idr"
@@ -636,7 +659,11 @@ async function jalankanHapus() {
                 inputmode="numeric"
               />
             </AppField>
-            <AppField label="Final tersendiri pasangan tahun lalu" for-id="p-psf">
+            <AppField
+              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
+              label="Final tersendiri pasangan tahun lalu"
+              for-id="p-psf"
+            >
               <AppInput
                 id="p-psf"
                 v-model="draft.prior_spouse_already_final_idr"
@@ -650,13 +677,17 @@ async function jalankanHapus() {
         <div class="aksi">
           <AppButton variant="ghost" @click="batalUbah">Batal</AppButton>
           <AppButton variant="primary" icon="check" :disabled="simpanDikunci" @click="simpanData">
-            Simpan
+            {{ onboarding ? "Simpan dan lanjut" : "Simpan" }}
           </AppButton>
         </div>
       </div>
     </AppCard>
 
-    <AppCard title="Persetujuan AI" subtitle="Berlaku untuk klasifikasi, baca struk, dan asisten.">
+    <AppCard
+      id="privasi-ai"
+      title="Privasi dan AI"
+      subtitle="Persetujuan berlaku untuk klasifikasi, baca struk, dan asisten."
+    >
       <AiConsentNote />
     </AppCard>
 
