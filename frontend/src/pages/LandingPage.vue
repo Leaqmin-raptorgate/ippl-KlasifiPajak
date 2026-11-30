@@ -128,10 +128,7 @@ const tanya = [
       <section class="hero wrap" aria-labelledby="h-utama">
         <div class="hero-main">
           <p class="u-eyebrow">Kertas kerja PPh Final UMKM</p>
-          <h1 id="h-utama" class="h1">
-            Setiap transaksi masuk diklasifikasi sendiri, lalu PPh Final dihitung dari klasifikasi
-            itu.
-          </h1>
+          <h1 id="h-utama" class="h1">Catat pemasukan dan lihat ringkasan pajak usaha.</h1>
           <p class="lede">
             KlasifiPajak memisahkan omzet usaha, pekerjaan bebas, penghasilan yang sudah berstatus
             final, dan yang bukan omzet usaha. Baris yang ambigu ditanyakan, bukan ditebak. Yang
