@@ -147,10 +147,20 @@ async function simpan(next: boolean) {
   background: var(--ink-2);
 }
 
-.pilihan input:checked { background: var(--accent); }
-.pilihan input:checked::before { transform: translateX(1.25rem); background: var(--accent-ink); }
-.pilihan input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pilihan input:disabled { opacity: 0.5; cursor: wait; }
+.pilihan input:checked {
+  background: var(--accent);
+}
+.pilihan input:checked::before {
+  transform: translateX(1.25rem);
+  background: var(--accent-ink);
+}
+.pilihan input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pilihan input:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .naskah {
