@@ -2,12 +2,15 @@
 
 from datetime import date
 
+import pytest
 from test_tax_crud_trace_quota import _auth, _profile, _tx
 
 from app.engine import Profile, Transaction, compute
 from app.engine.types import PRIOR_YEAR_REPORTED, PRIOR_YEAR_UNSET, PRIOR_YEAR_UNVERIFIABLE
 from app.models import Profile as ProfileRow
 from app.services.snapshots_store import freeze_today_jakarta, profile_to_engine
+
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
 
 
 def test_fr48_article17_election_suppresses_final_tax_and_round_trips(client):

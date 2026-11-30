@@ -34,8 +34,21 @@ export const useTransaksiStore = defineStore("transaksi", () => {
   const klarifikasi = ref<Clarification | null>(null);
   const jejak = ref<AuditEvent[]>([]);
   const jejakPesan = ref("");
+  let generasi = 0;
+
+  function bersihkan() {
+    generasi += 1;
+    items.value = [];
+    pagination.value = null;
+    pesan.value = "";
+    terpilih.value = null;
+    klarifikasi.value = null;
+    jejak.value = [];
+    jejakPesan.value = "";
+  }
 
   async function muat(query: DaftarQuery = {}) {
+    const saatIni = generasi;
     pesan.value = "";
     const params = new URLSearchParams({
       tax_year: String(TAX_YEAR),
@@ -46,6 +59,7 @@ export const useTransaksiStore = defineStore("transaksi", () => {
     if (query.client_name) params.set("client_name", query.client_name);
     if (query.invoice_no) params.set("invoice_no", query.invoice_no);
     const data = await api<TransactionList>(`/transactions?${params}`);
+    if (saatIni !== generasi) return;
     items.value = data.items.map(normal);
     pagination.value = data.pagination;
   }
@@ -192,13 +206,15 @@ export const useTransaksiStore = defineStore("transaksi", () => {
     fields: Record<string, unknown>,
     init: RequestInit = {},
   ) {
-    const row = normal(
-      await api<Transaction>("/transactions/ocr-confirm", {
+    const result = await api<{ image_id: string; transaction: Transaction }>(
+      "/transactions/ocr-confirm",
+      {
         ...init,
         method: "POST",
         body: JSON.stringify({ image_id: imageId, ...fields }),
-      }),
+      },
     );
+    const row = normal(result.transaction);
     terpilih.value = row;
     usePajakStore().tandaiUsang();
     return row;
@@ -213,6 +229,7 @@ export const useTransaksiStore = defineStore("transaksi", () => {
     jejak,
     jejakPesan,
     muat,
+    bersihkan,
     byId,
     buka,
     buat,

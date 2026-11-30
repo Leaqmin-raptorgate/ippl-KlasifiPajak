@@ -12,6 +12,8 @@ from app.models import PaymentEvent, SubscriptionOrder, User
 from app.security import now_utc
 from app.services.payments import _is_production, get_gateway_adapter
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 SERVER_KEY = "SB-Mid-server-offline-test"
 
 

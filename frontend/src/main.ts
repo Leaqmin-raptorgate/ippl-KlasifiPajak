@@ -2,6 +2,7 @@ import { createApp } from "vue";
 import { createPinia } from "pinia";
 import App from "./App.vue";
 import { bindSessionLoss } from "./lib/api";
+import { shouldRedirectOnSessionLoss } from "./lib/session-navigation";
 import { router } from "./router";
 import { useSessionStore, watchSystemTheme } from "./stores/session";
 import "./styles/base.css";
@@ -13,7 +14,7 @@ const pinia = createPinia();
 bindSessionLoss((code) => {
   const session = useSessionStore(pinia);
   session.jatuh(code);
-  if (router.currentRoute.value.meta.bare !== true) {
+  if (shouldRedirectOnSessionLoss(router.currentRoute.value)) {
     void router.push({
       name: "masuk",
       query: session.sesiBerakhir ? { sesi: "berakhir" } : {},

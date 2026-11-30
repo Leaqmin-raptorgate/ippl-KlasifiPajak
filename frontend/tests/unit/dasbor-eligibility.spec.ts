@@ -87,6 +87,13 @@ async function renderDashboard(status: string, tweak?: (dashboard: Dashboard) =>
 }
 
 describe("FR-19 dashboard eligibility", () => {
+  it("shows the calculation cutoff returned by the server", async () => {
+    const wrapper = await renderDashboard("scheme_eligible", (dashboard) => {
+      dashboard.metadata.as_of_date = "2026-11-02";
+    });
+    expect(wrapper.text()).toContain("2 November 2026");
+    expect(wrapper.text()).toContain("Data sampai");
+  });
   it.each([
     ["scheme_ineligible", /tidak memenuhi syarat|melampaui|melewati/i],
     ["unverifiable", /belum.*(lengkap|diperiksa)|tidak.*(lengkap|diketahui)/i],

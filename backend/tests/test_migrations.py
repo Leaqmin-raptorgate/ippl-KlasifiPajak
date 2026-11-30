@@ -187,7 +187,7 @@ def test_tc_hard_12_alembic_upgrade_empty_to_head_and_downgrade(monkeypatch):
     engine = create_engine(migrate_url, pool_pre_ping=True)
     with engine.connect() as conn:
         version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "d8f0a1c64e27"
+        assert version == "a57d41f6cb20"
         tables = {row[0] for row in conn.execute(text("SHOW TABLES")).fetchall()}
     engine.dispose()
     for required in (
@@ -198,6 +198,8 @@ def test_tc_hard_12_alembic_upgrade_empty_to_head_and_downgrade(monkeypatch):
         "subscription_orders",
         "payment_events",
         "password_reset_tokens",
+        "email_verification_tokens",
+        "payment_receipt_mail",
         "auth_rate_limits",
         "alembic_version",
     ):
@@ -251,6 +253,64 @@ def _upgrade(monkeypatch: pytest.MonkeyPatch, revision: str) -> str:
     return migrate_url
 
 
+def test_upgrade_preserves_legacy_verification_and_receipt_constraints(monkeypatch):
+    """Upgrading existing users preserves access and enforces one receipt per order."""
+    migrate_url = _migrate_test_url()
+    if not _mysql_reachable(migrate_url):
+        pytest.skip(f"MySQL not reachable for migrate test URL={migrate_url}")
+    _wipe_schema(migrate_url)
+    _upgrade(monkeypatch, "d8f0a1c64e27")
+    engine = create_engine(migrate_url, pool_pre_ping=True)
+    user_insert = text(
+        """
+        INSERT INTO users
+          (id, email, email_norm, username, username_norm, password_hash, paid_flag, created_at)
+        VALUES (:id, :email, :email, :username, :username, 'x', 0, UTC_TIMESTAMP(6))
+        """
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            user_insert, {"id": "legacy", "email": "legacy@example.com", "username": "legacy"}
+        )
+    _upgrade(monkeypatch, "head")
+    with engine.begin() as conn:
+        legacy = conn.execute(
+            text(
+                "SELECT email_verification_exempt, email_verified_at FROM users WHERE id = 'legacy'"
+            )
+        ).one()
+        assert tuple(legacy) == (1, None)
+        conn.execute(user_insert, {"id": "new", "email": "new@example.com", "username": "new"})
+        new = conn.execute(
+            text("SELECT email_verification_exempt, email_verified_at FROM users WHERE id = 'new'")
+        ).one()
+        assert tuple(new) == (0, None)
+        conn.execute(
+            text(
+                """
+                INSERT INTO subscription_orders
+                  (id, user_id, plan_id, amount_idr, status, payment_url, expires_at_utc, created_at)
+                VALUES ('ord-migration', 'legacy', 'monthly_25k', 25000, 'settlement', '',
+                        UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """
+            )
+        )
+        receipt_insert = text(
+            """
+            INSERT INTO payment_receipt_mail
+              (order_id, settled_at, subscription_ends_at, sandbox, status, attempts, next_attempt_at)
+            VALUES (:order_id, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1, 'pending', 0, UTC_TIMESTAMP(6))
+            """
+        )
+        conn.execute(receipt_insert, {"order_id": "ord-migration"})
+    for order_id in ("ord-migration", "missing-order"):
+        with engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                conn.execute(receipt_insert, {"order_id": order_id})
+            conn.rollback()
+    engine.dispose()
+
+
 def test_new_taxpayer_column_nullable_and_receipt_index_unique(monkeypatch):
     """Upgrade leaves the flag nullable, keeps an explicit false, and uniques the receipt."""
     migrate_url = _migrate_test_url()
@@ -288,7 +348,8 @@ def test_new_taxpayer_column_nullable_and_receipt_index_unique(monkeypatch):
         )
     engine.dispose()
 
-    _upgrade(monkeypatch, "head")
+    # Keep downgrade -1 scoped to the migration this test examines.
+    _upgrade(monkeypatch, "d8f0a1c64e27")
     engine = create_engine(migrate_url, pool_pre_ping=True)
     with engine.begin() as conn:
         nullable, default = conn.execute(

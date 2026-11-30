@@ -9,6 +9,8 @@ from app.models import Profile as ProfileRow
 from app.services import assistant, guidance
 from app.services.guidance_conditions import profile_guidance_conditions
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 
 @pytest.mark.parametrize(
     ("answer", "expects_unknown"),

@@ -15,7 +15,12 @@ from app.models import MonthSnapshot, Profile, User
 from app.services.config import get_config
 from app.services.profile import find_profile
 from app.services.snapshot import DISCLAIMER
-from app.services.snapshots_store import profile_to_engine, rebuild, today_jakarta
+from app.services.snapshots_store import (
+    as_of_for_tax_year,
+    profile_to_engine,
+    rebuild,
+    today_jakarta,
+)
 from app.services.transactions import provisional_usaha_total
 
 
@@ -77,10 +82,13 @@ def dashboard(
         )
         annotation = f"{annotation} {note}".strip() if annotation else note
 
+    checked = profile.snapshot_checked_through
+    as_of = as_of_for_tax_year(tax_year, checked) if checked is not None else None
     return {
         "metadata": {
             "ruleset_id": ruleset.ruleset_id,
             "effective_date": ruleset.effective_date,
+            "as_of_date": as_of.isoformat() if as_of is not None else None,
             "rounding_rule": ruleset.rounding_rule,
             "disclaimer": DISCLAIMER,
         },

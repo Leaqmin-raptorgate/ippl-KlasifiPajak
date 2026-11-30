@@ -26,6 +26,8 @@ from app.models import (
 from app.security import hash_reset_token, now_utc
 from app.services.snapshot import DISCLAIMER
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 API = "/api/v1"
 PASSWORD = "PasswordMinimal10"
 

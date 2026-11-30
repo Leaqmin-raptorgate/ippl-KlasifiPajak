@@ -34,6 +34,8 @@ from app.security import (
 )
 from app.services import auth as auth_service
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 AUTH = {
     "email": "user@example.com",
     "username": "adityaputra",

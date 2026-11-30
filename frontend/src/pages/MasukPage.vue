@@ -11,6 +11,7 @@ import WorkpaperNote from "@/components/app/WorkpaperNote.vue";
 import { ApiFailure } from "@/lib/api";
 import { CAPABILITIES } from "@/lib/capabilities";
 import { useSessionStore } from "@/stores/session";
+import { safeDestination } from "@/lib/flow";
 
 const router = useRouter();
 const route = useRoute();
@@ -23,6 +24,8 @@ const sandi = ref("");
 const galat = ref("");
 const info = ref("");
 const sibuk = ref(false);
+const perluVerifikasi = ref(false);
+const emailVerifikasi = ref("");
 
 const modeOpsi = [
   { value: "masuk", label: "Masuk" },
@@ -34,7 +37,7 @@ const sesiBerakhir = computed(() => route.query.sesi === "berakhir" || session.s
 const lanjut = computed(() => {
   const raw = route.query.lanjut;
   const path = Array.isArray(raw) ? raw[0] : raw;
-  return path && path.startsWith("/") ? path : "/dasbor";
+  return safeDestination(path);
 });
 
 const judul = computed(() => (daftar.value ? "Buat akun KlasifiPajak" : "Masuk ke KlasifiPajak"));
@@ -59,11 +62,31 @@ async function submit() {
       await session.daftar(email.value.trim(), username.value.trim(), sandi.value);
       mode.value = "masuk";
       sandi.value = "";
-      info.value = "Akun dibuat. Masuk dengan surel atau nama pengguna dan kata sandi Anda.";
+      emailVerifikasi.value = email.value.trim();
+      perluVerifikasi.value = true;
+      info.value = "Akun dibuat. Periksa kotak masuk dan verifikasi surel sebelum masuk.";
       return;
     }
     await session.masuk(email.value.trim(), sandi.value);
     await router.push(lanjut.value);
+  } catch (error) {
+    if (error instanceof ApiFailure && error.code === "EMAIL_NOT_VERIFIED") {
+      perluVerifikasi.value = true;
+      if (email.value.includes("@")) emailVerifikasi.value = email.value.trim();
+      galat.value = "Surel belum diverifikasi. Periksa kotak masuk atau kirim ulang tautan.";
+    } else
+      galat.value = error instanceof ApiFailure ? error.message : "Permintaan gagal. Coba lagi.";
+  } finally {
+    sibuk.value = false;
+  }
+}
+
+async function kirimUlang() {
+  galat.value = "";
+  sibuk.value = true;
+  try {
+    await session.kirimUlangVerifikasi(emailVerifikasi.value.trim());
+    info.value = "Jika akun memerlukan verifikasi, petunjuk telah dikirim ke surel tersebut.";
   } catch (error) {
     galat.value = error instanceof ApiFailure ? error.message : "Permintaan gagal. Coba lagi.";
   } finally {
@@ -132,6 +155,15 @@ async function submit() {
           >
             {{ daftar ? "Buat akun" : "Masuk" }}
           </AppButton>
+        </form>
+
+        <form v-if="perluVerifikasi" class="form" @submit.prevent="kirimUlang">
+          <AppField label="Surel untuk verifikasi" for-id="email-verifikasi">
+            <AppInput id="email-verifikasi" v-model="emailVerifikasi" type="email" required />
+          </AppField>
+          <AppButton type="submit" variant="outline" :disabled="sibuk"
+            >Kirim ulang tautan</AppButton
+          >
         </form>
 
         <RouterLink v-if="CAPABILITIES.passwordReset" to="/atur-ulang" class="helper">

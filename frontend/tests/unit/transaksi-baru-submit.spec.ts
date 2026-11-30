@@ -9,6 +9,24 @@ import { useProfilStore } from "@/stores/profil";
 import { useTransaksiStore } from "@/stores/transaksi";
 
 describe("TransaksiBaruPage.simpan", () => {
+  it("offers manual and receipt modes before the transaction fields", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
+    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", component: TransaksiBaruPage }],
+    });
+    await router.push("/");
+    await router.isReady();
+    const wrapper = mount(TransaksiBaruPage, { global: { plugins: [pinia, router] } });
+    expect(wrapper.text()).toContain("Isi manual");
+    expect(wrapper.text()).toContain("Baca dari foto");
+    expect(wrapper.text().indexOf("Baca dari foto")).toBeLessThan(
+      wrapper.text().indexOf("Tanggal transaksi"),
+    );
+  });
   it("sends one create when two submits overlap", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

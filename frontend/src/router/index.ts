@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 import { CAPABILITIES } from "@/lib/capabilities";
 import { useSessionStore } from "@/stores/session";
+import { useProfilStore } from "@/stores/profil";
+import { safeDestination } from "@/lib/flow";
 
 const routes: RouteRecordRaw[] = [
   {
@@ -27,6 +29,18 @@ const routes: RouteRecordRaw[] = [
         } satisfies RouteRecordRaw,
       ]
     : []),
+  {
+    path: "/verifikasi-surel",
+    name: "verifikasi-surel",
+    component: () => import("@/pages/VerifikasiSurelPage.vue"),
+    meta: { bare: true, title: "Verifikasi surel" },
+  },
+  {
+    path: "/pemeriksaan-akun",
+    name: "pemeriksaan-akun",
+    component: () => import("@/pages/PemeriksaanAkunPage.vue"),
+    meta: { bare: true, title: "Periksa akun" },
+  },
   {
     path: "/dasbor",
     name: "dasbor",
@@ -83,21 +97,39 @@ export const router = createRouter({
   routes,
   scrollBehavior(to, _from, saved) {
     if (saved) return saved;
+    if (to.name === "atur-ulang" || to.name === "verifikasi-surel") return { top: 0 };
     if (to.hash) return { el: to.hash, behavior: "smooth" };
     return { top: 0 };
   },
 });
 
 router.beforeEach(async (to) => {
-  if (to.meta.bare) return true;
+  if (to.meta.bare && !["landing", "masuk"].includes(String(to.name))) return true;
   const session = useSessionStore();
   await session.muat();
+  if (session.galatMuat) return { name: "pemeriksaan-akun", query: { lanjut: to.fullPath } };
   if (!session.user) {
+    if (to.meta.bare) return true;
     return {
       name: "masuk",
       query: session.sesiBerakhir ? { sesi: "berakhir" } : { lanjut: to.fullPath },
     };
   }
+  if (to.name === "langganan-kembali") return true;
+  const profil = useProfilStore();
+  await profil.muat();
+  if (profil.pesan) return { name: "pemeriksaan-akun", query: { lanjut: to.fullPath } };
+  const siap = !!profil.profile?.nib_status;
+  if (!siap && to.name !== "profil") {
+    return {
+      name: "profil",
+      query: {
+        onboarding: "1",
+        lanjut: safeDestination(to.meta.bare ? to.query.lanjut : to.fullPath),
+      },
+    };
+  }
+  if (to.meta.bare) return safeDestination(to.query.lanjut);
   return true;
 });
 

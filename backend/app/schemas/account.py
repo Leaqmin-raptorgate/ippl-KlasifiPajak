@@ -91,6 +91,13 @@ class PasswordResetConfirmIn(BaseModel):
     new_password: StrictStr
 
 
+class EmailVerificationConfirmIn(BaseModel):
+    """Token submitted from the verification link."""
+
+    model_config = ConfigDict(extra="forbid")
+    token: StrictStr
+
+
 class SessionItemOut(BaseModel):
     model_config = ConfigDict(frozen=True)
 

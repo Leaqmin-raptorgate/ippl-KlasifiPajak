@@ -1,9 +1,12 @@
 """FR-PAY-01: pass the configured return URL through order creation."""
 
+import pytest
 from test_tax_crud_trace_quota import _auth
 
 from app.payments.adapter import FakeGatewayAdapter
 from app.services import payments
+
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
 
 
 def test_order_passes_configured_return_url_to_fake_gateway(client, monkeypatch):

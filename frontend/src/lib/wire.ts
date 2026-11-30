@@ -151,6 +151,7 @@ export interface Dashboard {
   metadata: {
     ruleset_id: string;
     effective_date: string;
+    as_of_date?: string | null;
     rounding_rule: string;
     disclaimer: string;
   };
@@ -159,7 +160,7 @@ export interface Dashboard {
       limit_idr: number;
       ytd_usaha_omzet_idr: number;
       remaining_free_band_idr: number;
-      /** Part of `ytd_usaha_omzet_idr` still sitting on provisional rows. */
+      /** Provisional turnover excluded from `ytd_usaha_omzet_idr`. */
       provisional_omzet_idr: number;
       split_month: string | null;
       annotation: string;
@@ -181,7 +182,7 @@ export interface Dashboard {
       spouse_current_year_pekerjaan_bebas_omzet_idr: number;
       spouse_current_year_already_final_omzet_idr: number;
       ytd_combined_gross_idr: number;
-      /** Part of `ytd_usaha_omzet_idr` still sitting on provisional rows. */
+      /** Provisional turnover excluded from `ytd_usaha_omzet_idr`. */
       provisional_usaha_omzet_idr: number;
       next_year_ineligible: boolean;
     };

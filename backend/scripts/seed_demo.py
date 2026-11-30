@@ -114,8 +114,19 @@ def normalise(value: str) -> str:
     return auth_service.normalize_identifier(value)
 
 
+class _CaptureVerification:
+    """Capture synthetic seed tokens without sending email."""
+
+    def __init__(self):
+        self.token = None
+
+    def add_task(self, _function, _recipient, token):
+        self.token = token
+
+
 def ensure_user(db, spec: dict) -> User:
     user = db.scalar(select(User).where(User.email_norm == normalise(spec["email"])))
+    capture = _CaptureVerification()
     if user is None:
         user = auth_service.register(
             db,
@@ -124,10 +135,15 @@ def ensure_user(db, spec: dict) -> User:
                 username=spec["username"],
                 password=spec["password"],
             ),
+            background_tasks=capture,
         )
     else:
         user.password_hash = hash_password(spec["password"])
         db.commit()
+        if user.email_verified_at is None and not user.email_verification_exempt:
+            auth_service._issue_verification(db, user, capture)
+    if capture.token:
+        auth_service.confirm_email_verification(db, capture.token)
     return user
 
 

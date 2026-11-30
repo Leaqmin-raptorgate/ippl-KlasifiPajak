@@ -12,6 +12,7 @@ import ssl
 from email.message import EmailMessage
 from typing import Protocol
 
+from app.config.settings import frontend_base_url
 from app.logging_redaction import get_logger
 
 log = get_logger("app.email")
@@ -46,49 +47,68 @@ class _UnconfiguredEmailSender:
         log.info(_NOT_CONFIGURED)
 
 
+def send_smtp_message(recipient: str, subject: str, body: str) -> None:
+    """Send a plain-text message, raising if SMTP is unavailable or unconfigured."""
+    host = os.environ.get("SMTP_HOST", "").strip()
+    if not host:
+        raise RuntimeError("SMTP not configured")
+    raw_port = os.environ.get("SMTP_PORT", "").strip() or "587"
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 587
+    username = os.environ.get("SMTP_USERNAME", "")
+    password = os.environ.get("SMTP_PASSWORD", "")
+    sender = os.environ.get("SMTP_FROM", "").strip() or username or "noreply@localhost"
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(body)
+    context = ssl.create_default_context()
+    if port == 465:
+        client = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
+    else:
+        client = smtplib.SMTP(host, port, timeout=30)
+    with client as smtp:
+        smtp.ehlo()
+        if port != 465:
+            smtp.starttls(context=context)
+            smtp.ehlo()
+        if username:
+            smtp.login(username, password)
+        smtp.send_message(message)
+
+
 class SmtpEmailSender:
-    """Stdlib SMTP sender. Host and credentials are read at send time (FR-41)."""
+    """SMTP sender for password reset and email verification."""
 
     def send_password_reset(self, recipient: str, token: str) -> None:
-        """Send a reset message. Never log the token or the message body."""
-        host = os.environ.get("SMTP_HOST", "").strip()
-        if not host:
+        """Send a single-use reset link (FR-41)."""
+        if not os.environ.get("SMTP_HOST", "").strip():
             log.info(_NOT_CONFIGURED)
             return
-        raw_port = os.environ.get("SMTP_PORT", "").strip() or "587"
-        try:
-            port = int(raw_port)
-        except ValueError:
-            port = 587
-        username = os.environ.get("SMTP_USERNAME", "")
-        password = os.environ.get("SMTP_PASSWORD", "")
-        sender = os.environ.get("SMTP_FROM", "").strip() or username or "noreply@localhost"
-        message = EmailMessage()
-        message["Subject"] = "Atur ulang kata sandi KlasifiPajak"
-        message["From"] = sender
-        message["To"] = recipient
-        message.set_content(
-            "Gunakan token ini untuk mengatur ulang kata sandi KlasifiPajak.\n"
-            "Token berlaku 30 menit dan hanya sekali pakai.\n\n"
-            f"{token}\n"
+        link = f"{frontend_base_url()}/atur-ulang#token={token}"
+        send_smtp_message(
+            recipient,
+            "Atur ulang kata sandi KlasifiPajak",
+            (
+                "Buka tautan berikut untuk mengatur ulang kata sandi.\n"
+                "Tautan berlaku 30 menit dan hanya sekali pakai.\n\n" + link + "\n"
+            ),
         )
-        context = ssl.create_default_context()
-        try:
-            if port == 465:
-                client = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
-            else:
-                client = smtplib.SMTP(host, port, timeout=30)
-            with client as smtp:
-                smtp.ehlo()
-                if port != 465:
-                    smtp.starttls(context=context)
-                    smtp.ehlo()
-                if username:
-                    smtp.login(username, password)
-                smtp.send_message(message)
-        except Exception:
-            log.info("password reset mail failed")
-            raise
+
+    def send_verification(self, recipient: str, token: str) -> None:
+        """Send a single-use email verification link."""
+        link = f"{frontend_base_url()}/verifikasi-surel#token={token}"
+        send_smtp_message(
+            recipient,
+            "Verifikasi surel KlasifiPajak",
+            (
+                "Buka tautan berikut untuk memverifikasi surel Anda.\n"
+                "Tautan berlaku 24 jam dan hanya sekali pakai.\n\n" + link + "\n"
+            ),
+        )
 
 
 def build_email_sender() -> EmailSender:

@@ -1,21 +1,18 @@
 <script setup lang="ts">
 /** Password reset request, and confirm when a token is in the query. */
-import { computed, ref } from "vue";
-import { useRoute } from "vue-router";
+import { ref } from "vue";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppField from "@/components/ui/AppField.vue";
 import AppInput from "@/components/ui/AppInput.vue";
 import WorkpaperNote from "@/components/app/WorkpaperNote.vue";
 import { ApiFailure } from "@/lib/api";
 import { useSessionStore } from "@/stores/session";
+import { tokenFromLocation } from "@/lib/flow";
 
-const route = useRoute();
 const session = useSessionStore();
 
-const token = computed(() => {
-  const raw = route.query.token;
-  return Array.isArray(raw) ? (raw[0] ?? "") : (raw ?? "");
-});
+const token = ref(tokenFromLocation(window.location.hash, window.location.search));
+if (token.value) window.history.replaceState(window.history.state, "", window.location.pathname);
 const email = ref("");
 const sandi = ref("");
 const pesan = ref("");

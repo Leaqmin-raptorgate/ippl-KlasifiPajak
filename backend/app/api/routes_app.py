@@ -17,6 +17,7 @@ from app.logging_redaction import configure_redacted_logging
 from app.schemas.account import (
     DeleteAccountIn,
     DeleteAccountOut,
+    EmailVerificationConfirmIn,
     LoginIn,
     LoginOut,
     MeOut,
@@ -145,9 +146,12 @@ def _client_ip(request: Request) -> str:
 def register(
     payload: RegisterIn,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> RegisterOut:
-    user = auth_service.register(db, payload, client_ip=_client_ip(request))
+    user = auth_service.register(
+        db, payload, client_ip=_client_ip(request), background_tasks=background_tasks
+    )
     return RegisterOut(
         user_id=user.id,
         email=user.email,
@@ -240,6 +244,28 @@ def password_reset_confirm(
 ) -> MessageOut:
     auth_service.confirm_password_reset(db, payload)
     return MessageOut(message=RESET_SUCCESS_MESSAGE)
+
+
+@router.post("/auth/email-verification/resend", response_model=MessageOut)
+def email_verification_resend(
+    payload: PasswordResetRequestIn,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> MessageOut:
+    """Request a verification link without revealing account status."""
+    auth_service.resend_email_verification(db, payload.email, _client_ip(request), background_tasks)
+    return MessageOut(message=auth_service.GENERIC_VERIFICATION_MESSAGE)
+
+
+@router.post("/auth/email-verification/confirm", response_model=MessageOut)
+def email_verification_confirm(
+    payload: EmailVerificationConfirmIn,
+    db: Session = Depends(get_db),
+) -> MessageOut:
+    """Consume a verification token."""
+    auth_service.confirm_email_verification(db, payload.token)
+    return MessageOut(message="Surel berhasil diverifikasi. Silakan masuk.")
 
 
 @router.get("/auth/sessions", response_model=SessionListOut)

@@ -21,6 +21,8 @@ from app.db import SessionLocal
 from app.models import MonthSnapshot, ReceiptImage
 from app.security import new_id
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 
 def _confirm_body(image_id: str, **overrides) -> dict:
     body = {

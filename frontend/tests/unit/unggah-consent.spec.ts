@@ -1,8 +1,5 @@
-/**
- * A receipt chosen before consent stays selected.
- * Ticking the box uploads that same file.
- */
-import { describe, expect, it, vi } from "vitest";
+/** Receipt entry gates the picker and keeps OCR suggestions editable. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -22,362 +19,179 @@ const PAID = {
   available_plans: [],
 };
 
-describe("receipt upload without consent", () => {
-  it("keeps the chosen file and uploads it after the box is ticked", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
-    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
-    const upload = vi.spyOn(useTransaksiStore(), "unggahStruk").mockResolvedValue({
-      image_id: "img-1",
-      candidate_fields: {},
-    });
-    const session = useSessionStore();
-    useKuotaStore().status = PAID;
-    session.user = { user_id: "u", email: "a@b.test", username: "a", ai_consent_at: null };
+beforeEach(() => sessionStorage.clear());
 
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: TransaksiBaruPage },
-        { path: "/kuota", component: { template: "<div />" } },
-        { path: "/transaksi/:id", component: { template: "<div />" } },
-        { path: "/profil", component: { template: "<div />" } },
-      ],
-    });
-    await router.push("/");
-    await router.isReady();
-
-    const wrapper = mount(TransaksiBaruPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
-    });
-    await flushPromises();
-
+async function setup(paid = true, consent = true, missingProfile = false) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const profile = useProfilStore();
+  profile.belumAda = missingProfile;
+  vi.spyOn(profile, "muat").mockResolvedValue(undefined);
+  const quota = useKuotaStore();
+  if (paid) quota.status = PAID;
+  vi.spyOn(quota, "muat").mockResolvedValue(undefined);
+  const session = useSessionStore();
+  session.user = {
+    user_id: "u",
+    email: "a@b.test",
+    username: "a",
+    ai_consent_at: consent ? "2026-11-01T00:00:00Z" : null,
+  };
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: TransaksiBaruPage },
+      { path: "/kuota", name: "kuota", component: KuotaPage },
+      { path: "/profil", component: { template: "<div />" } },
+      { path: "/transaksi/:id", component: { template: "<div />" } },
+    ],
+  });
+  await router.push("/");
+  await router.isReady();
+  const wrapper = mount(TransaksiBaruPage, {
+    global: { plugins: [pinia, router], stubs: { AppIcon: true } },
+  });
+  await flushPromises();
+  async function clickButton(label: string) {
+    const button = wrapper.findAll("button").find((item) => item.text().includes(label));
+    expect(button, `button ${label}`).toBeDefined();
+    await button!.trigger("click");
+  }
+  async function pick(file: File) {
     const realCreate = document.createElement.bind(document);
     const input = realCreate("input");
-    const spy = vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
-      if (tag === "input") return input;
-      return realCreate(tag);
-    }) as typeof document.createElement);
-    await wrapper.get(".drop").trigger("click");
+    const spy = vi
+      .spyOn(document, "createElement")
+      .mockImplementation(((tag: string) =>
+        tag === "input" ? input : realCreate(tag)) as typeof document.createElement);
+    await clickButton("Pilih foto");
     spy.mockRestore();
-
-    const file = new File(["jpeg"], "struk.jpg", { type: "image/jpeg" });
     Object.defineProperty(input, "files", { configurable: true, value: [file] });
     input.onchange?.(new Event("change"));
     await flushPromises();
+  }
+  return { wrapper, session, router, quota, clickButton, pick };
+}
 
-    expect(upload).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Persetujuan pemrosesan AI diperlukan");
-
-    session.user = {
-      user_id: "u",
-      email: "a@b.test",
-      username: "a",
-      ai_consent_at: "2026-11-01T00:00:00Z",
-    };
-    await flushPromises();
-
-    expect(upload).toHaveBeenCalledOnce();
-    const chosen = upload.mock.calls[0]?.[0];
-    expect(chosen).toBeInstanceOf(File);
-    expect(chosen?.name).toBe(file.name);
-    expect(chosen?.type).toBe(file.type);
-    expect(chosen?.size).toBe(file.size);
-  });
-
-  it("never confirms a previous upload after consent is withdrawn and another file is picked (R18-W4)", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
-    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
-    useKuotaStore().status = PAID;
-    const store = useTransaksiStore();
-    const upload = vi.spyOn(store, "unggahStruk").mockResolvedValue({
-      image_id: "img-A",
-      candidate_fields: {},
-    });
-    const confirm = vi.spyOn(store, "konfirmasiStruk");
-    const create = vi.spyOn(store, "buat").mockResolvedValue({ id: "tx-1" } as never);
-    const session = useSessionStore();
-    session.user = {
-      user_id: "u",
-      email: "a@b.test",
-      username: "a",
-      ai_consent_at: "2026-11-01T00:00:00Z",
-    };
-
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: TransaksiBaruPage },
-        { path: "/kuota", component: { template: "<div />" } },
-        { path: "/transaksi/:id", component: { template: "<div />" } },
-        { path: "/profil", component: { template: "<div />" } },
-      ],
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(TransaksiBaruPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
-    });
-    await flushPromises();
-
-    async function pick(file: File) {
-      const realCreate = document.createElement.bind(document);
-      const input = realCreate("input");
-      const spy = vi
-        .spyOn(document, "createElement")
-        .mockImplementation(((tag: string) =>
-          tag === "input" ? input : realCreate(tag)) as typeof document.createElement);
-      await wrapper.get(".drop").trigger("click");
-      spy.mockRestore();
-      Object.defineProperty(input, "files", { configurable: true, value: [file] });
-      input.onchange?.(new Event("change"));
-      await flushPromises();
-    }
-
-    await pick(new File(["a"], "a.jpg", { type: "image/jpeg" }));
-    expect(upload).toHaveBeenCalledTimes(1);
-
-    session.user = { ...session.user!, ai_consent_at: null };
-    await pick(new File(["b"], "b.jpg", { type: "image/jpeg" }));
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain("Persetujuan pemrosesan AI diperlukan");
-
-    await wrapper.get("#tanggal").setValue("2026-11-05");
-    await wrapper.get("#klien").setValue("PT Contoh");
-    await wrapper.get("#nominal").setValue("1000000");
-    await wrapper.get("#dipotong").setValue("0");
-    await wrapper.get("form").trigger("submit");
-    await flushPromises();
-
-    expect(confirm).not.toHaveBeenCalled();
-    expect(create).toHaveBeenCalledOnce();
-  });
-
-  it("explains inline that a free account cannot upload and does not redirect (R18-W5)", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
-    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
+describe("receipt upload and AI consent", () => {
+  it("shows manual and photo choices first, with a short prompt linking to shared privacy settings", async () => {
+    const { wrapper, clickButton } = await setup(true, false);
     const upload = vi.spyOn(useTransaksiStore(), "unggahStruk");
-    useSessionStore().user = {
-      user_id: "u",
-      email: "a@b.test",
-      username: "a",
-      ai_consent_at: "2026-11-01T00:00:00Z",
-    };
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: TransaksiBaruPage },
-        { path: "/kuota", component: { template: "<div />" } },
-        { path: "/profil", component: { template: "<div />" } },
-      ],
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(TransaksiBaruPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
-    });
-    await flushPromises();
-
-    const realCreate = document.createElement.bind(document);
-    const input = realCreate("input");
-    const spy = vi
-      .spyOn(document, "createElement")
-      .mockImplementation(((tag: string) =>
-        tag === "input" ? input : realCreate(tag)) as typeof document.createElement);
-    await wrapper.get(".drop").trigger("click");
-    spy.mockRestore();
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-    });
-    input.onchange?.(new Event("change"));
-    await flushPromises();
-
-    expect(upload).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("hanya untuk akun berbayar aktif");
-    expect(router.currentRoute.value.path).toBe("/");
-  });
-
-  it("links a blocked free-account upload to the paid-plan notice", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
-    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
-    const upload = vi.spyOn(useTransaksiStore(), "unggahStruk");
-    useSessionStore().user = {
-      user_id: "u",
-      email: "a@b.test",
-      username: "a",
-      ai_consent_at: "2026-11-01T00:00:00Z",
-    };
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: TransaksiBaruPage },
-        { path: "/kuota", name: "kuota", component: KuotaPage },
-        { path: "/profil", component: { template: "<div />" } },
-      ],
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(TransaksiBaruPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
-    });
-    await flushPromises();
-
-    const realCreate = document.createElement.bind(document);
-    const input = realCreate("input");
-    const spy = vi
-      .spyOn(document, "createElement")
-      .mockImplementation(((tag: string) =>
-        tag === "input" ? input : realCreate(tag)) as typeof document.createElement);
-    await wrapper.get(".drop").trigger("click");
-    spy.mockRestore();
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-    });
-    input.onchange?.(new Event("change"));
-    await flushPromises();
-
-    expect(upload).not.toHaveBeenCalled();
-    const galat = wrapper.get(".kunci");
-    expect(galat.attributes("role")).toBe("alert");
-    expect(galat.isVisible()).toBe(true);
-    expect(galat.text().replace(/\s+/g, " ").trim()).toBe(
-      "Unggah struk hanya untuk akun berbayar aktif. Isi transaksi secara manual, atau lihat paket di halaman Kuota.",
+    expect(wrapper.text()).toContain("Isi manual");
+    expect(wrapper.text()).toContain("Baca dari foto");
+    expect(wrapper.text().indexOf("Baca dari foto")).toBeLessThan(
+      wrapper.text().indexOf("Detail transaksi"),
     );
-    const href = galat.get("a").attributes("href");
-    expect(href).toBe("/kuota?alasan=ocr_berbayar");
+    await clickButton("Baca dari foto");
+    expect(wrapper.text()).toContain("JPEG atau PNG, maksimal 8 MB");
+    expect(wrapper.text()).toContain("AI bersifat opsional");
+    expect(wrapper.get('a[href="/profil#privasi-ai"]').exists()).toBe(true);
+    const create = vi.spyOn(document, "createElement");
+    await clickButton("Pilih foto");
+    expect(create).not.toHaveBeenCalledWith("input");
+    create.mockRestore();
+    expect(wrapper.get('[role="alert"]').text()).toContain("Aktifkan persetujuan AI di Profil");
+    expect(upload).not.toHaveBeenCalled();
+  });
 
-    await router.push(href!);
-    const kuota = mount(KuotaPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
+  it("uploads only after shared consent is enabled, then lets the user review and edit OCR results", async () => {
+    const { wrapper, session, clickButton, pick } = await setup(true, false);
+    let resolveUpload!: (value: {
+      image_id: string;
+      candidate_fields: { client_name: string; amount_idr: number };
+    }) => void;
+    const upload = vi.spyOn(useTransaksiStore(), "unggahStruk").mockReturnValue(
+      new Promise((resolve) => {
+        resolveUpload = resolve;
+      }),
+    );
+    await clickButton("Baca dari foto");
+    await clickButton("Pilih foto");
+    expect(upload).not.toHaveBeenCalled();
+    session.user = { ...session.user!, ai_consent_at: "2026-11-01T00:00:00Z" };
+    await flushPromises();
+    const file = new File(["jpeg"], "struk.jpg", { type: "image/jpeg" });
+    await pick(file);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(upload.mock.calls[0]?.[0]).toEqual(file);
+    expect(wrapper.text()).toContain("Membaca struk");
+    resolveUpload({
+      image_id: "img-1",
+      candidate_fields: { client_name: "Toko", amount_idr: 100000 },
     });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Periksa hasil sebelum menyimpan");
+    expect((wrapper.get("#klien").element as HTMLInputElement).value).toBe("Toko");
+    await wrapper.get("#klien").setValue("Toko diperbaiki");
+    expect((wrapper.get("#klien").element as HTMLInputElement).value).toBe("Toko diperbaiki");
+  });
+
+  it("blocks a free account before opening the picker and links to the paid-plan notice", async () => {
+    const { wrapper, router, clickButton } = await setup(false, true);
+    const upload = vi.spyOn(useTransaksiStore(), "unggahStruk");
+    await clickButton("Baca dari foto");
+    expect(wrapper.text()).toContain("memerlukan paket berbayar");
+    expect(wrapper.findAll("button").some((button) => button.text().includes("Pilih foto"))).toBe(
+      false,
+    );
+    expect(upload).not.toHaveBeenCalled();
+    const link = wrapper.get('a[href="/kuota?alasan=ocr_berbayar"]');
+    await router.push(link.attributes("href")!);
+    const kuota = mount(KuotaPage, { global: { plugins: [router], stubs: { AppIcon: true } } });
     await flushPromises();
     expect(kuota.get(".alasan-notice").text()).toContain(
       "Unggah struk hanya untuk akun berbayar aktif",
     );
-    kuota.unmount();
   });
 
-  it("offers the upgrade link and refreshes quotas when server rejects OCR for inactive plan", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
-    const kuotaStore = useKuotaStore();
-    kuotaStore.status = PAID;
-    const muatKuota = vi.spyOn(kuotaStore, "muat").mockResolvedValue(undefined);
+  it("refreshes quotas and offers the upgrade link when the server rejects an expired plan", async () => {
+    const { wrapper, quota, clickButton, pick } = await setup();
     const upload = vi
       .spyOn(useTransaksiStore(), "unggahStruk")
       .mockRejectedValue(
         new ApiFailure(403, "PAID_SUBSCRIPTION_REQUIRED", "Langganan berbayar sudah berakhir."),
       );
-    useSessionStore().user = {
-      user_id: "u",
-      email: "a@b.test",
-      username: "a",
-      ai_consent_at: "2026-11-01T00:00:00Z",
-    };
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: TransaksiBaruPage },
-        { path: "/kuota", name: "kuota", component: KuotaPage },
-        { path: "/profil", component: { template: "<div />" } },
-      ],
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(TransaksiBaruPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
-    });
-    await flushPromises();
-    muatKuota.mockClear();
-
-    const realCreate = document.createElement.bind(document);
-    const input = realCreate("input");
-    const spy = vi
-      .spyOn(document, "createElement")
-      .mockImplementation(((tag: string) =>
-        tag === "input" ? input : realCreate(tag)) as typeof document.createElement);
-    await wrapper.get(".drop").trigger("click");
-    spy.mockRestore();
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-    });
-    input.onchange?.(new Event("change"));
-    await flushPromises();
-
+    const reload = vi.mocked(quota.muat);
+    reload.mockClear();
+    await clickButton("Baca dari foto");
+    await pick(new File(["a"], "a.jpg", { type: "image/jpeg" }));
     expect(upload).toHaveBeenCalledOnce();
-    expect(muatKuota).toHaveBeenCalledWith(true);
-    const galat = wrapper.get(".kunci");
-    expect(galat.attributes("role")).toBe("alert");
-    expect(galat.get("a").attributes("href")).toBe("/kuota?alasan=ocr_berbayar");
+    expect(reload).toHaveBeenCalledWith(true);
+    expect(wrapper.text()).toContain("Unggah struk hanya untuk akun berbayar aktif");
+    expect(wrapper.get('a[href="/kuota?alasan=ocr_berbayar"]').exists()).toBe(true);
   });
 
-  it("keeps the OCR upgrade link visible when tax profile is missing", async () => {
-    const pinia = createPinia();
-    setActivePinia(pinia);
-    const profil = useProfilStore();
-    profil.belumAda = true;
-    vi.spyOn(profil, "muat").mockResolvedValue(undefined);
-    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
-    const upload = vi.spyOn(useTransaksiStore(), "unggahStruk");
-    useSessionStore().user = {
-      user_id: "u",
-      email: "a@b.test",
-      username: "a",
-      ai_consent_at: "2026-11-01T00:00:00Z",
-    };
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: TransaksiBaruPage },
-        { path: "/kuota", name: "kuota", component: KuotaPage },
-        { path: "/profil", component: { template: "<div />" } },
-      ],
-    });
-    await router.push("/");
-    await router.isReady();
-    const wrapper = mount(TransaksiBaruPage, {
-      global: { plugins: [pinia, router], stubs: { AppIcon: true } },
-    });
+  it("keeps manual entry available without AI and preserves its draft when switching modes", async () => {
+    const { wrapper, clickButton } = await setup(true, false);
+    await wrapper.get("#klien").setValue("Draf klien");
+    await clickButton("Baca dari foto");
+    await clickButton("Isi manual");
+    expect((wrapper.get("#klien").element as HTMLInputElement).value).toBe("Draf klien");
+    expect(useSessionStore().persetujuanAi).toBe(false);
+  });
+
+  it("stops new OCR requests after consent is withdrawn", async () => {
+    const { wrapper, session, clickButton, pick } = await setup();
+    const upload = vi
+      .spyOn(useTransaksiStore(), "unggahStruk")
+      .mockResolvedValue({ image_id: "img-A", candidate_fields: {} });
+    await clickButton("Baca dari foto");
+    await pick(new File(["a"], "a.jpg", { type: "image/jpeg" }));
+    session.user = { ...session.user!, ai_consent_at: null };
     await flushPromises();
+    const create = vi.spyOn(document, "createElement");
+    await clickButton("Pilih foto");
+    expect(create).not.toHaveBeenCalledWith("input");
+    create.mockRestore();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(wrapper.get('[role="alert"]').text()).toContain("Aktifkan persetujuan AI di Profil");
+  });
 
-    expect(wrapper.findAll(".peringatan-profil")).toHaveLength(1);
-    expect(wrapper.find("[role='alert']").exists()).toBe(false);
-    expect(wrapper.text().match(/Status NIB untuk tahun pajak berjalan harus diisi/g)).toHaveLength(
-      1,
-    );
-
-    const realCreate = document.createElement.bind(document);
-    const input = realCreate("input");
-    const spy = vi
-      .spyOn(document, "createElement")
-      .mockImplementation(((tag: string) =>
-        tag === "input" ? input : realCreate(tag)) as typeof document.createElement);
-    await wrapper.get(".drop").trigger("click");
-    spy.mockRestore();
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [new File(["a"], "a.jpg", { type: "image/jpeg" })],
-    });
-    input.onchange?.(new Event("change"));
-    await flushPromises();
-
-    expect(upload).not.toHaveBeenCalled();
-    expect(wrapper.find(".peringatan-profil").exists()).toBe(true);
-    const galat = wrapper.get(".kunci");
-    expect(galat.isVisible()).toBe(true);
-    expect(galat.get("a").attributes("href")).toBe("/kuota?alasan=ocr_berbayar");
-    const submit = wrapper.get("button[type='submit']");
-    expect((submit.element as HTMLButtonElement).disabled).toBe(true);
+  it("keeps the profile prerequisite and paid-plan link visible together", async () => {
+    const { wrapper, clickButton } = await setup(false, true, true);
+    expect(wrapper.text()).toContain("Isi status NIB di profil");
+    await clickButton("Baca dari foto");
+    expect(wrapper.get('a[href="/kuota?alasan=ocr_berbayar"]').exists()).toBe(true);
+    expect((wrapper.get("button[type='submit']").element as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -175,7 +175,7 @@ from `max(now_utc, valid_until_utc)`). Never use production keys.
 Static HTML mockups live in `IPPL/mockup/` (outside this repo). UI strings
 are Indonesian.
 
-Live routes: `/`, `/masuk`, `/atur-ulang`, `/dasbor`, `/transaksi`,
+App routes include `/`, `/masuk`, `/atur-ulang`, `/verifikasi-surel`, `/dasbor`, `/transaksi`,
 `/transaksi/baru`, `/transaksi/:id` (Klasifikasi), `/asisten`, `/kuota`,
 `/langganan/kembali`, `/profil`. The annual recap has no page of its own: it
 is shown on the dashboard (`/dasbor`), with the workpaper PDF button.
@@ -188,6 +188,21 @@ is shown on the dashboard (`/dasbor`), with the workpaper PDF button.
       whether to add it is undecided
 - [x] A free account blocked from uploading a receipt links to
       `/kuota?alasan=ocr_berbayar` and can still enter the transaction manually.
+
+## Account and receipt release
+
+- [x] Send verification and reset links and require verification for new
+      password sign-ins. Preserve sign-in access for migrated accounts.
+- [x] Direct signed-in users with setup pending to Profil. Show the profile
+      prerequisite before entry and preserve the manual draft across setup.
+- [x] Open the saved transaction after OCR confirmation and describe
+      unclassified amounts consistently across screens.
+- [x] Offer manual entry and receipt entry at the top of the form. Manage
+      the shared consent setting from Profil and explain it at the point of use.
+- [x] Queue a subscription receipt on the first verified settlement and
+      retry mail separately from the webhook.
+- [ ] Verify the new account emails and settlement receipts after the
+      CasaOS update. Record the deployed revision and evidence.
 
 ## Quality gates
 

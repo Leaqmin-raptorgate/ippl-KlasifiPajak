@@ -1,8 +1,11 @@
 """End-to-end checks for the authenticated slice under ``/api/v1``."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
 
 AUTH = {
     "email": "user@example.com",

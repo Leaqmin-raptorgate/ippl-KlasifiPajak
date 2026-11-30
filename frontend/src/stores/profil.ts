@@ -13,29 +13,49 @@ export const useProfilStore = defineStore("profil", () => {
   const pesan = ref("");
   const sesiPesan = ref("");
   let dimuat = false;
+  let generasi = 0;
+
+  function bersihkan() {
+    generasi += 1;
+    profile.value = null;
+    belumAda.value = false;
+    pesan.value = "";
+    dimuat = false;
+  }
 
   async function muat(paksa = false) {
     if (dimuat && !paksa) return;
+    const saatIni = generasi;
     pesan.value = "";
     try {
-      profile.value = await api<Profile>(`/profiles/${TAX_YEAR}`);
+      const hasil = await api<Profile>(`/profiles/${TAX_YEAR}`);
+      if (saatIni !== generasi) return;
+      profile.value = hasil;
       belumAda.value = false;
       dimuat = true;
     } catch (error) {
+      if (saatIni !== generasi) return;
       profile.value = null;
       belumAda.value = error instanceof ApiFailure && error.code === "PROFILE_NOT_FOUND";
-      pesan.value = error instanceof ApiFailure && !belumAda.value ? error.message : "";
+      pesan.value = belumAda.value
+        ? ""
+        : error instanceof ApiFailure
+          ? error.message
+          : "Profil belum dapat dimuat. Coba lagi.";
       dimuat = belumAda.value;
     }
   }
 
   async function simpan(body: ProfileUpdate) {
+    const saatIni = generasi;
     pesan.value = "";
     try {
-      profile.value = await api<Profile>(`/profiles/${TAX_YEAR}`, {
+      const hasil = await api<Profile>(`/profiles/${TAX_YEAR}`, {
         method: "PUT",
         body: JSON.stringify(body),
       });
+      if (saatIni !== generasi) return;
+      profile.value = hasil;
       belumAda.value = false;
       dimuat = true;
       usePajakStore().tandaiUsang();
@@ -82,6 +102,7 @@ export const useProfilStore = defineStore("profil", () => {
     pesan,
     sesiPesan,
     muat,
+    bersihkan,
     simpan,
     muatSesi,
     cabut,

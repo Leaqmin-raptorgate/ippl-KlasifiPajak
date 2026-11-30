@@ -5,7 +5,6 @@ import { useRouter } from "vue-router";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppCard from "@/components/ui/AppCard.vue";
 import AppField from "@/components/ui/AppField.vue";
-import AppIcon from "@/components/ui/AppIcon.vue";
 import AppInput from "@/components/ui/AppInput.vue";
 import AppPill from "@/components/ui/AppPill.vue";
 import AppSelect from "@/components/ui/AppSelect.vue";
@@ -51,6 +50,10 @@ const PESAN_UNGGAH_BERBAYAR =
 /** Server 422 field map. */
 const galatServer = reactive<Record<string, string>>({});
 const sibuk = ref(false);
+const membaca = ref(false);
+const modeInput = ref<"manual" | "foto">("manual");
+const tersimpanId = ref("");
+const draftKey = computed(() => `kp-draft-transaksi-${session.user?.user_id ?? "anon"}`);
 const masihTerpasang = ref(true);
 let simpanAbort: AbortController | null = null;
 onBeforeUnmount(() => {
@@ -161,9 +164,50 @@ function hariIni(): string {
 onMounted(async () => {
   await profil.muat();
   await kuota.muat();
+  try {
+    const data = JSON.parse(sessionStorage.getItem(draftKey.value) || "null");
+    if (data) {
+      tanggalTransaksi.value = data.tanggal || tanggalTransaksi.value;
+      klien.value = data.klien || "";
+      keterangan.value = data.keterangan || "";
+      nominal.value = data.nominal || "";
+      faktur.value = data.faktur || "";
+      dipotong.value = data.dipotong || "";
+      kanal.value = data.kanal || "other";
+    }
+  } catch {
+    /* A damaged draft can be ignored. */
+  }
+});
+
+watch([tanggalTransaksi, klien, keterangan, nominal, faktur, dipotong, kanal], () => {
+  try {
+    sessionStorage.setItem(
+      draftKey.value,
+      JSON.stringify({
+        tanggal: tanggalTransaksi.value,
+        klien: klien.value,
+        keterangan: keterangan.value,
+        nominal: nominal.value,
+        faktur: faktur.value,
+        dipotong: dipotong.value,
+        kanal: kanal.value,
+      }),
+    );
+  } catch {
+    /* Entry remains usable without storage. */
+  }
 });
 
 function pilihBukti() {
+  if (!kuota.berbayar) {
+    galatSimpan.value = PESAN_UNGGAH_BERBAYAR;
+    return;
+  }
+  if (!session.persetujuanAi) {
+    galatSimpan.value = "Aktifkan persetujuan AI di Profil sebelum membaca foto.";
+    return;
+  }
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/jpeg,image/png";
@@ -197,6 +241,7 @@ async function unggah() {
     return;
   }
   try {
+    membaca.value = true;
     const hasil = await store.unggahStruk(berkas.value);
     imageId.value = hasil.image_id;
     const calon = hasil.candidate_fields;
@@ -212,15 +257,24 @@ async function unggah() {
     } else {
       galatSimpan.value = error instanceof ApiFailure ? error.message : "Unggah gagal.";
     }
+  } finally {
+    membaca.value = false;
   }
 }
 
 watch(
   () => session.persetujuanAi,
   (setuju) => {
+    if (!setuju) imageId.value = "";
     if (setuju && berkas.value && !imageId.value) void unggah();
   },
 );
+watch(modeInput, (mode) => {
+  if (mode === "manual") {
+    imageId.value = "";
+    berkas.value = null;
+  }
+});
 
 function batal() {
   router.back();
@@ -235,7 +289,7 @@ async function simpan() {
   const pajak = dipotongAngka.value;
   if (!tanggalTransaksi.value || klien.value.trim() === "") return;
   if (nilai === null || nilai <= 0 || pajak === null) return;
-  if (profil.belumAda) return;
+  if (profil.belumAda || (profil.profile && !profil.profile.nib_status)) return;
   sibuk.value = true;
   simpanAbort?.abort();
   simpanAbort = new AbortController();
@@ -266,7 +320,13 @@ async function simpan() {
         )
       : await store.buat(fields, { signal });
     if (!masihTerpasang.value) return;
-    await router.push(`/transaksi/${row.id}`);
+    tersimpanId.value = row.id;
+    try {
+      sessionStorage.removeItem(draftKey.value);
+    } catch {
+      /* Ignore unavailable storage. */
+    }
+    await router.push({ path: `/transaksi/${row.id}`, query: { tersimpan: "1" } });
   } catch (error) {
     if (!masihTerpasang.value || isAbortError(error)) return;
     if (error instanceof ApiFailure && Object.keys(error.fieldErrors).length > 0) {
@@ -292,6 +352,48 @@ async function simpan() {
         </p>
       </div>
     </header>
+
+    <div
+      v-if="profil.belumAda || (profil.profile && !profil.profile.nib_status)"
+      class="peringatan-profil"
+      role="status"
+    >
+      <p>
+        Isi status NIB di profil sebelum mencatat transaksi pertama. Draf tersimpan di perangkat
+        ini.
+      </p>
+      <AppButton to="/profil?onboarding=1&amp;lanjut=%2Ftransaksi%2Fbaru" variant="outline"
+        >Isi profil sekarang</AppButton
+      >
+    </div>
+    <div v-if="tersimpanId" role="status">
+      Transaksi tersimpan.
+      <RouterLink :to="`/transaksi/${tersimpanId}`">Lihat detail transaksi</RouterLink>
+    </div>
+    <div v-if="CAPABILITIES.ocrUpload" class="aksi">
+      <AppButton
+        :variant="modeInput === 'manual' ? 'primary' : 'outline'"
+        @click="modeInput = 'manual'"
+        >Isi manual</AppButton
+      >
+      <AppButton :variant="modeInput === 'foto' ? 'primary' : 'outline'" @click="modeInput = 'foto'"
+        >Baca dari foto</AppButton
+      >
+    </div>
+    <div v-if="modeInput === 'foto'" class="peringatan-profil">
+      <p>
+        Foto JPEG atau PNG, maksimal 8 MB. Fitur ini memerlukan paket berbayar dan persetujuan AI.
+      </p>
+      <AiConsentNote ringkas />
+      <AppButton v-if="!kuota.berbayar" to="/kuota?alasan=ocr_berbayar" variant="outline"
+        >Lihat langganan</AppButton
+      >
+      <AppButton v-else variant="outline" :disabled="membaca" @click="pilihBukti">{{
+        membaca ? "Membaca struk…" : "Pilih foto"
+      }}</AppButton>
+      <p v-if="imageId" role="status">Periksa hasil sebelum menyimpan. Semua kolom dapat diubah.</p>
+      <p v-if="galatSimpan" role="alert">{{ galatSimpan }}</p>
+    </div>
 
     <div class="grid">
       <AppCard
@@ -420,42 +522,6 @@ async function simpan() {
             <AppSelect id="kanal" v-model="kanal" :options="kanalOpsi" />
           </AppField>
 
-          <AppField v-if="CAPABILITIES.ocrUpload" label="Bukti pendukung">
-            <AiConsentNote />
-            <div
-              class="drop"
-              role="button"
-              tabindex="0"
-              aria-describedby="catatan-bukti"
-              @click="pilihBukti"
-              @keydown.enter.prevent="pilihBukti"
-              @keydown.space.prevent="pilihBukti"
-            >
-              <span class="drop-ic"><AppIcon name="unggah" :size="22" /></span>
-              <span class="drop-title">Unggah bukti transaksi</span>
-              <span class="drop-sub">Foto struk, JPEG atau PNG, maksimal 8 MB</span>
-              <span id="catatan-bukti" class="drop-note">
-                {{
-                  kuota.berbayar
-                    ? "Kolom di atas terisi dari foto, lalu perlu Anda periksa sebelum disimpan."
-                    : "Unggah struk hanya untuk akun berbayar aktif. Berkas tidak menjadi transaksi."
-                }}
-              </span>
-            </div>
-          </AppField>
-
-          <div v-if="profil.belumAda" class="peringatan-profil">
-            <AppIcon name="info" :size="18" />
-            <div class="peringatan-isi">
-              <p>
-                Status NIB untuk tahun pajak berjalan harus diisi sebelum mencatat transaksi
-                pertama.
-              </p>
-              <AppButton to="/profil" variant="outline" size="sm" icon="profil">
-                Isi profil sekarang
-              </AppButton>
-            </div>
-          </div>
           <p v-if="galatSimpan === PESAN_UNGGAH_BERBAYAR" class="kunci" role="alert">
             Unggah struk hanya untuk akun berbayar aktif. Isi transaksi secara manual, atau lihat
             paket di halaman <RouterLink to="/kuota?alasan=ocr_berbayar">Kuota</RouterLink>.
@@ -468,7 +534,13 @@ async function simpan() {
               variant="primary"
               size="lg"
               icon="checkCircle"
-              :disabled="sibuk || profil.belumAda"
+              :disabled="
+                sibuk ||
+                membaca ||
+                !!tersimpanId ||
+                profil.belumAda ||
+                (profil.profile !== null && !profil.profile.nib_status)
+              "
             >
               Simpan dan klasifikasikan
             </AppButton>

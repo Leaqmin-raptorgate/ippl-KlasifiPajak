@@ -19,6 +19,8 @@ from app.db import SessionLocal
 from app.models import ClassificationEvent, MonthSnapshot, Profile, QuotaCounter, Transaction
 from app.services.snapshots_store import freeze_today_jakarta
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 API = "/api/v1"
 PASSWORD = "PasswordMinimal10"
 FREE_AI_LIMIT = 10

@@ -19,14 +19,29 @@ export const usePajakStore = defineStore("pajak", () => {
   const jejakPesan = ref("");
   let dimuat = false;
   let jejakUrutan = 0;
+  let generasi = 0;
+
+  function bersihkan() {
+    generasi += 1;
+    dashboard.value = null;
+    recap.value = null;
+    pesan.value = "";
+    recapPesan.value = "";
+    dimuat = false;
+    tutupJejakBulan();
+  }
 
   async function muat(paksa = false) {
     if (dimuat && !paksa) return;
+    const saatIni = generasi;
     pesan.value = "";
     try {
-      dashboard.value = await api<Dashboard>(`/tax/dashboard?tax_year=${TAX_YEAR}`);
+      const hasil = await api<Dashboard>(`/tax/dashboard?tax_year=${TAX_YEAR}`);
+      if (saatIni !== generasi) return;
+      dashboard.value = hasil;
       dimuat = true;
     } catch (error) {
+      if (saatIni !== generasi) return;
       dashboard.value = null;
       pesan.value = error instanceof ApiFailure ? error.message : "Ringkasan pajak belum tersedia.";
     }
@@ -35,9 +50,12 @@ export const usePajakStore = defineStore("pajak", () => {
     // copy on a screen that has nothing to say about it.
     if (CAPABILITIES.workpaperExport) {
       try {
-        recap.value = await api<Recap>(`/recap/${TAX_YEAR}`);
+        const hasil = await api<Recap>(`/recap/${TAX_YEAR}`);
+        if (saatIni !== generasi) return;
+        recap.value = hasil;
         recapPesan.value = "";
       } catch (error) {
+        if (saatIni !== generasi) return;
         recap.value = null;
         recapPesan.value = error instanceof ApiFailure ? error.message : "Rekap belum tersedia.";
       }
@@ -118,6 +136,7 @@ export const usePajakStore = defineStore("pajak", () => {
     jejakKode,
     jejakPesan,
     muat,
+    bersihkan,
     hitungUlang,
     tandaiUsang,
     bukaJejakBulan,

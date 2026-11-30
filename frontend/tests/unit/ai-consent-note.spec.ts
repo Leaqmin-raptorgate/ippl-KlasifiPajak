@@ -34,11 +34,45 @@ describe("AiConsentNote", () => {
     apiMock.mockReset();
   });
 
-  it("shows the exact consent sentence", () => {
+  it("shows the full notice before consent and cancellation leaves it off", async () => {
     const wrapper = mount(AiConsentNote);
+    const box = wrapper.get<HTMLInputElement>("input[type='checkbox']");
+    expect(wrapper.text()).toContain("Izinkan penggunaan AI");
+    expect(wrapper.find(".naskah").exists()).toBe(false);
+    await box.setValue(true);
     expect(wrapper.get(".naskah").text()).toBe(TEKS_PERSETUJUAN);
     expect(wrapper.get(".naskah").text()).toContain("• ");
     expect(wrapper.get(".naskah").text()).not.toContain("di luar negeri");
+    expect(box.element.checked).toBe(false);
+    expect(apiMock).not.toHaveBeenCalled();
+    await wrapper.get("[data-testid='batal-consent']").trigger("click");
+    expect(wrapper.find(".naskah").exists()).toBe(false);
+    expect(box.element.checked).toBe(false);
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it("enables only after explicit agreement and revokes immediately", async () => {
+    const session = useSessionStore();
+    session.user = { user_id: "u", email: "a@b.test", username: "a", ai_consent_at: null };
+    const wrapper = mount(AiConsentNote);
+    const box = wrapper.get<HTMLInputElement>("input[type='checkbox']");
+    await box.setValue(true);
+    apiMock.mockResolvedValueOnce({ consent: true, ai_consent_at: "2026-11-01T00:00:00Z" });
+    await wrapper.get("[data-testid='setuju-consent']").trigger("click");
+    await flushPromises();
+    expect(box.element.checked).toBe(true);
+    expect(apiMock).toHaveBeenLastCalledWith("/ai-consent", {
+      method: "PUT",
+      body: JSON.stringify({ consent: true }),
+    });
+    apiMock.mockResolvedValueOnce({ consent: false, ai_consent_at: null });
+    await box.setValue(false);
+    await flushPromises();
+    expect(box.element.checked).toBe(false);
+    expect(apiMock).toHaveBeenLastCalledWith("/ai-consent", {
+      method: "PUT",
+      body: JSON.stringify({ consent: false }),
+    });
   });
 
   it("restores the checkbox and shows the message when saving consent fails", async () => {

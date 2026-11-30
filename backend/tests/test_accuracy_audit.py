@@ -10,6 +10,8 @@ from app.db import SessionLocal
 from app.models import ConfigChangeLog
 from app.services.snapshots_store import freeze_today_jakarta
 
+pytestmark = pytest.mark.usefixtures("verified_registration_mail")
+
 
 @pytest.mark.parametrize("resolution", ["clarification", "override", "reclassify"])
 def test_fr16a_provisional_audit_tracks_confirmed_turnover_only(client, resolution):

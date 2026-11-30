@@ -4,6 +4,10 @@ import { computed, ref } from "vue";
 import { ApiFailure, api } from "@/lib/api";
 import type { Me } from "@/lib/wire";
 import { usePanduanStore } from "@/stores/panduan";
+import { useProfilStore } from "@/stores/profil";
+import { usePajakStore } from "@/stores/pajak";
+import { useTransaksiStore } from "@/stores/transaksi";
+import { useKuotaStore } from "@/stores/kuota";
 
 export type Theme = "light" | "dark";
 
@@ -14,23 +18,42 @@ export const useSessionStore = defineStore("session", () => {
   const siap = ref(false);
   const sesiBerakhir = ref(false);
   const pesan = ref("");
+  const galatMuat = ref(false);
   const theme = ref<Theme>(readTheme());
   let muatJanji: Promise<void> | null = null;
+  let generasi = 0;
 
   /** Derived from the account, so it can never disagree with `user.ai_consent_at`. */
   const persetujuanAi = computed(() => Boolean(user.value?.ai_consent_at));
   const tampilanNama = computed(() => user.value?.username ?? "");
   const inisial = computed(() => tampilanNama.value.trim().charAt(0).toUpperCase() || "?");
 
+  function bersihkanAkun() {
+    generasi += 1;
+    muatJanji = null;
+    useProfilStore().bersihkan();
+    usePanduanStore().bersihkan();
+    usePajakStore().bersihkan();
+    useTransaksiStore().bersihkan();
+    useKuotaStore().bersihkan();
+  }
+
   async function muat() {
     if (siap.value) return;
     if (muatJanji) return muatJanji;
-    muatJanji = (async () => {
+    const saatIni = generasi;
+    let permintaan!: Promise<void>;
+    permintaan = (async () => {
       try {
-        user.value = await api<Me>("/auth/me");
+        const hasil = await api<Me>("/auth/me");
+        if (saatIni !== generasi) return;
+        user.value = hasil;
+        galatMuat.value = false;
         sesiBerakhir.value = false;
       } catch (error) {
+        if (saatIni !== generasi) return;
         user.value = null;
+        galatMuat.value = !(error instanceof ApiFailure && error.status === 401);
         if (
           error instanceof ApiFailure &&
           (error.code === "session_expired" || error.code === "session_revoked")
@@ -38,16 +61,18 @@ export const useSessionStore = defineStore("session", () => {
           sesiBerakhir.value = true;
         }
       } finally {
-        siap.value = true;
-        muatJanji = null;
+        if (saatIni === generasi) siap.value = true;
+        if (muatJanji === permintaan) muatJanji = null;
       }
     })();
-    return muatJanji;
+    muatJanji = permintaan;
+    return permintaan;
   }
 
   function jatuh(code: string) {
     user.value = null;
-    usePanduanStore().bersihkan();
+    galatMuat.value = false;
+    bersihkanAkun();
     siap.value = true;
     sesiBerakhir.value = code === "session_expired" || code === "session_revoked";
   }
@@ -58,6 +83,7 @@ export const useSessionStore = defineStore("session", () => {
       method: "POST",
       body: JSON.stringify({ identifier, password }),
     });
+    bersihkanAkun();
     siap.value = false;
     sesiBerakhir.value = false;
     await muat();
@@ -71,6 +97,20 @@ export const useSessionStore = defineStore("session", () => {
     });
   }
 
+  async function verifikasiSurel(token: string) {
+    return api<{ message: string }>("/auth/email-verification/confirm", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  }
+
+  async function kirimUlangVerifikasi(email: string) {
+    return api<{ message: string }>("/auth/email-verification/resend", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
   async function keluar() {
     try {
       await api("/auth/logout", { method: "POST" });
@@ -78,9 +118,10 @@ export const useSessionStore = defineStore("session", () => {
       /* a dead cookie still leaves the shell */
     }
     user.value = null;
+    bersihkanAkun();
     siap.value = true;
+    galatMuat.value = false;
     sesiBerakhir.value = false;
-    usePanduanStore().bersihkan();
   }
 
   async function aturPersetujuanAi(consent: boolean) {
@@ -131,6 +172,7 @@ export const useSessionStore = defineStore("session", () => {
     siap,
     sesiBerakhir,
     pesan,
+    galatMuat,
     persetujuanAi,
     theme,
     tampilanNama,
@@ -139,6 +181,8 @@ export const useSessionStore = defineStore("session", () => {
     jatuh,
     masuk,
     daftar,
+    verifikasiSurel,
+    kirimUlangVerifikasi,
     keluar,
     mintaReset,
     konfirmasiReset,
