@@ -79,6 +79,11 @@ def frontend_base_url() -> str:
     return raw.rstrip("/")
 
 
+def midtrans_is_production() -> bool:
+    """Return whether Midtrans uses its production environment."""
+    return os.environ.get("MIDTRANS_IS_PRODUCTION", "false").lower() == "true"
+
+
 def midtrans_signature_key() -> str:
     """Return the Midtrans notification signature key, falling back to MIDTRANS_SERVER_KEY."""
     return _env_str("MIDTRANS_SIGNATURE_KEY") or _env_str("MIDTRANS_SERVER_KEY")

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Ledger screen: every captured transaction, searchable and filterable in place. */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppCard from "@/components/ui/AppCard.vue";
@@ -27,6 +27,7 @@ const kategori = ref("all");
 const bulan = ref("all");
 const galat = ref("");
 const infoPesan = ref("");
+let cariTimer: ReturnType<typeof setTimeout> | null = null;
 
 const sheetKlasifikasiBuka = ref(false);
 const sertakanManual = ref(false);
@@ -88,11 +89,30 @@ async function muat() {
 }
 
 function bersihkanFilter() {
+  if (cariTimer) {
+    clearTimeout(cariTimer);
+    cariTimer = null;
+  }
   cari.value = "";
   kategori.value = "all";
   bulan.value = "all";
   void muat();
 }
+
+watch(cari, () => {
+  if (cariTimer) clearTimeout(cariTimer);
+  cariTimer = setTimeout(() => {
+    cariTimer = null;
+    void muat();
+  }, 300);
+});
+
+onBeforeUnmount(() => {
+  if (cariTimer) {
+    clearTimeout(cariTimer);
+    cariTimer = null;
+  }
+});
 
 function bukaKlasifikasiUlang() {
   infoPesan.value = "";
@@ -142,19 +162,14 @@ function goto(id: string) {
 <template>
   <div class="page">
     <header class="lede">
-      <div>
-        <h2 class="t1">Daftar transaksi</h2>
-        <p class="sub">
-          Satu baris satu transaksi, lengkap dengan kategori dan sumber klasifikasinya. Buka satu
-          baris untuk melihat hasil dan alasan di baliknya.
-        </p>
-      </div>
+      <p class="sub">Catatan pemasukan dan hasil klasifikasi pajak.</p>
       <div class="acts">
         <AppButton
           v-if="CAPABILITIES.reclassifyAll"
           variant="outline"
           class="ekspor"
           icon="tukar"
+          :disabled="hasil.length === 0"
           @click="bukaKlasifikasiUlang"
         >
           <span class="ekspor-label">Klasifikasi ulang</span>
@@ -170,8 +185,13 @@ function goto(id: string) {
 
     <AppCard flush>
       <div class="filter">
-        <AppField label="Cari transaksi" for-id="cari">
-          <AppInput id="cari" v-model="cari" placeholder="Nama klien" @change="() => muat()">
+        <AppField label="Cari transaksi" for-id="cari" class="filter-search">
+          <AppInput
+            id="cari"
+            v-model="cari"
+            placeholder="Cari nama klien…"
+            @keydown.enter.prevent="muat()"
+          >
             <template #pre><AppIcon name="search" :size="16" /></template>
           </AppInput>
         </AppField>
@@ -219,7 +239,15 @@ function goto(id: string) {
         </AppButton>
       </div>
 
-      <TransactionLedger :rows="hasil" @open="goto" />
+      <TransactionLedger
+        :rows="hasil"
+        :empty-text="
+          adaFilter
+            ? 'Tidak ada transaksi yang cocok dengan filter ini.'
+            : 'Belum ada transaksi tercatat. Gunakan tombol Tambah transaksi untuk mencatat pemasukan pertama Anda.'
+        "
+        @open="goto"
+      />
       <div v-if="store.pagination && store.pagination.total_pages > 1" class="baris-atasan">
         <AppButton
           variant="ghost"
@@ -317,16 +345,10 @@ function goto(id: string) {
   flex-wrap: wrap;
 }
 
-.t1 {
-  font: var(--t-title-2);
-  letter-spacing: var(--track-title-2);
-}
-
 .sub {
   font: var(--t-body);
   color: var(--ink-2);
   max-width: 34rem;
-  margin-top: var(--s-2);
 }
 
 .info-pesan {
@@ -351,10 +373,8 @@ function goto(id: string) {
   flex: 1 1 auto;
 }
 
-/* The export label is the first thing to go on a phone; the icon still says
-   what it is, and the primary action keeps the width it needs. */
-@media (max-width: 519px) {
-  .acts > :first-child {
+@media (max-width: 359px) {
+  .acts > .ekspor {
     flex: 0 0 auto;
     width: 2.75rem;
     padding-inline: 0;
@@ -377,7 +397,19 @@ function goto(id: string) {
   }
 }
 
-/* A phone wants 44px targets. */
+@media (min-width: 360px) and (max-width: 639px) {
+  .acts {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-2);
+  }
+
+  .acts > * {
+    padding-inline: var(--s-2);
+  }
+}
+
 @media (max-width: 639px) {
   .acts > *,
   .baris-atasan > * {
@@ -391,8 +423,24 @@ function goto(id: string) {
 
 .filter {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
   padding: var(--s-4) var(--s-5) var(--s-5);
+}
+
+@media (min-width: 360px) and (max-width: 639px) {
+  .filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--s-4);
+  }
+
+  .filter-search {
+    grid-column: 1 / -1;
+  }
+
+  .filter .kat {
+    grid-column: auto;
+  }
 }
 
 /* Search and month share a row from 640px; the category row always spans. */
@@ -412,7 +460,7 @@ function goto(id: string) {
 }
 
 .kat-narrow {
-  display: block;
+  display: flex;
 }
 
 .kat-wide {

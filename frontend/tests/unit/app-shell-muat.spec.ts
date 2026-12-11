@@ -52,4 +52,51 @@ describe("AppShell first loads", () => {
     expect(paths().some((p) => p.startsWith("/tax/dashboard"))).toBe(false);
     wrapper.unmount();
   });
+
+  it("swaps mounted page components across SPA route transitions without stalling", async () => {
+    apiMock.mockResolvedValue({ ok: true });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/transaksi/baru",
+          meta: { title: "Tambah transaksi" },
+          component: { template: "<div class='page'>Halaman Baru</div>" },
+        },
+        {
+          path: "/transaksi/:id",
+          meta: { title: "Hasil klasifikasi" },
+          component: { template: "<div class='page'>Halaman Klasifikasi</div>" },
+        },
+        {
+          path: "/transaksi",
+          meta: { title: "Transaksi" },
+          component: { template: "<div class='page'>Halaman Daftar</div>" },
+        },
+      ],
+    });
+    await router.push("/transaksi/baru");
+    await router.isReady();
+    const wrapper = mount(AppShell, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { AppSiteHeader: true, AppSiteFooter: true },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Halaman Baru");
+
+    await router.push({ path: "/transaksi/tx_01M9", query: { tersimpan: "1" } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Halaman Klasifikasi");
+    expect(wrapper.text()).not.toContain("Halaman Baru");
+
+    await router.push("/transaksi");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Halaman Daftar");
+    expect(wrapper.text()).not.toContain("Halaman Klasifikasi");
+    wrapper.unmount();
+  });
 });

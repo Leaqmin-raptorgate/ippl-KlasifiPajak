@@ -14,23 +14,10 @@ const bare = computed(() => route.meta.bare === true);
 </script>
 
 <template>
-  <RouterView v-if="bare" v-slot="{ Component }">
-    <Transition name="page" mode="out-in">
-      <component :is="Component" :key="route.path" />
-    </Transition>
+  <RouterView v-if="bare" v-slot="{ Component, route: slotRoute }">
+    <div :key="slotRoute.path" class="route-stage">
+      <component :is="Component" />
+    </div>
   </RouterView>
   <AppShell v-else />
 </template>
-
-<style>
-/* Route change: a short fade only. Total time stays under 200ms. */
-.page-enter-active,
-.page-leave-active {
-  transition: opacity var(--t-fast) linear;
-}
-
-.page-enter-from,
-.page-leave-to {
-  opacity: 0;
-}
-</style>

@@ -1,9 +1,8 @@
 /**
  * Design tokens.
  *
- * A conventional, high-trust website: a neutral canvas, white surfaces with
- * 1px borders, one institutional blue for actions, and green/amber/red used only
- * as status colours. Dark mode is selected with `data-theme="dark"` on <html>,
+ * Slate surfaces and teal actions are shared across the public site and workspace.
+ * Dark mode is selected with `data-theme="dark"` on <html>,
  * which index.html sets before first paint and the session store keeps in sync.
  *
  * Every colour a component uses is a token defined in BOTH blocks below. Do not
@@ -15,18 +14,19 @@
   color-scheme: light;
 
   /* ---- Typeface -------------------------------------------------------
-   * The system face only. No web fonts, no CDN.
+   * Prefer installed Inter and JetBrains Mono with operating-system fallbacks.
    */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Roboto, Arial, sans-serif;
-  --font-numeric: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Roboto, Arial,
+    sans-serif;
+  --font-numeric: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* ---- Type scale ------------------------------------------------------
    * Body is 16px. Labels are 14px. The smallest text in the app is the 12px
    * legal caption. Headings are semibold with normal tracking.
    */
-  --t-display: 600 2rem/1.25 var(--font-sans);
-  --t-title-1: 600 1.75rem/1.25 var(--font-sans);
+  --t-display: 700 2rem/1.2 var(--font-sans);
+  --t-title-1: 700 1.75rem/1.25 var(--font-sans);
   --t-title-2: 600 1.375rem/1.3 var(--font-sans);
   --t-title-3: 600 1.125rem/1.35 var(--font-sans);
   --t-body: 400 1rem/1.6 var(--font-sans);
@@ -38,8 +38,8 @@
   --t-figure: 500 1.5rem/1.2 var(--font-numeric);
   --t-figure-sm: 500 1.125rem/1.3 var(--font-numeric);
 
-  --track-display: 0;
-  --track-title-1: 0;
+  --track-display: -0.025em;
+  --track-title-1: -0.02em;
   --track-title-2: 0;
   --track-title-3: 0;
   --track-body: 0;
@@ -70,58 +70,55 @@
   --r-full: 999px;
 
   /* ---- Motion ----------------------------------------------------------
-   * Hover and focus change colour over 150ms. Route and dialog changes are a
-   * short fade. Nothing scales, springs or slides.
+   * Snappy ease-out for interactive state transitions and gentle surfaces.
    */
-  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
-  --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out-soft: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-soft: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-spring: var(--ease-out-soft);
   --t-fast: 150ms;
   --t-base: 180ms;
-  --t-slow: 200ms;
-  --t-press: 0ms;
+  --t-slow: 220ms;
+  --t-press: 120ms;
 
   /* ---- Layout ----------------------------------------------------------
-   * One site header and one footer on every width. The old rail, sidebar and
-   * tab bar are retired; their variables stay defined as zero so that any
-   * stale reference collapses instead of breaking the layout.
+   * The workspace sidebar is used at viewport widths of 1120px and up.
    */
   --canvas-max: 72rem;
   --gutter: 1rem;
   --topbar-h: 4rem;
   --header-h: 4rem;
   --rail-w: 0px;
-  --sidebar-w: 0px;
+  --sidebar-w: 15rem;
   --tabbar-h: 0px;
   --safe-b: 0px;
   --safe-t: 0px;
 
   /* ---- Neutral + accent, light ---------------------------------------- */
-  --canvas: #f7f8fa;
+  --canvas: #f8fafc;
   --surface: #ffffff;
-  --surface-sunken: #f1f3f6;
-  --surface-raised: #fafbfc;
+  --surface-sunken: #f1f5f9;
+  --surface-raised: #f8fafc;
   --scrim: rgb(15 20 32 / 0.4);
 
-  --ink: #1b2130;
-  --ink-2: #4a5263;
-  --ink-3: #5b6373;
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --ink-3: #526176;
   --ink-inverse: #ffffff;
 
   --hairline: rgb(27 33 48 / 0.1);
   --hairline-strong: rgb(27 33 48 / 0.18);
   /* Non-text borders on fields and secondary buttons must reach 3:1 (WCAG 1.4.11). */
-  --field-line: #8a92a3;
+  --field-line: #76859a;
 
-  --accent: #1f4e9c;
-  --accent-hover: #183f80;
-  --accent-press: #123268;
+  --accent: #00685f;
+  --accent-hover: #00554d;
+  --accent-press: #00443e;
   --accent-ink: #ffffff;
-  --accent-soft: #e8eef8;
-  --accent-soft-ink: #173a78;
-  --accent-line: #c3d3ec;
+  --accent-soft: #d8f6ee;
+  --accent-soft-ink: #00554d;
+  --accent-line: #a8ddd2;
 
-  --focus: #1f4e9c;
+  --focus: #00685f;
 
   --danger: #b42318;
 
@@ -168,30 +165,30 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --canvas: #0f1420;
-  --surface: #161c2b;
-  --surface-sunken: #0b1019;
-  --surface-raised: #1c2438;
+  --canvas: #0f172a;
+  --surface: #1e293b;
+  --surface-sunken: #0c1311;
+  --surface-raised: #263449;
   --scrim: rgb(0 0 0 / 0.6);
 
-  --ink: #e6eaf2;
-  --ink-2: #aab3c4;
-  --ink-3: #98a1b3;
-  --ink-inverse: #0f1420;
+  --ink: #f8fafc;
+  --ink-2: #bac6d6;
+  --ink-3: #a7b5c8;
+  --ink-inverse: #0f172a;
 
   --hairline: rgb(230 234 242 / 0.1);
   --hairline-strong: rgb(230 234 242 / 0.2);
-  --field-line: #6b7488;
+  --field-line: #78899e;
 
-  --accent: #6b9cf0;
-  --accent-hover: #84adf4;
-  --accent-press: #5a8fe8;
-  --accent-ink: #0f1420;
-  --accent-soft: #1b2a47;
-  --accent-soft-ink: #b4cbf7;
-  --accent-line: #2c4470;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-press: #14b8a6;
+  --accent-ink: #0f172a;
+  --accent-soft: #123d3b;
+  --accent-soft-ink: #a5f3e7;
+  --accent-line: #265e59;
 
-  --focus: #6b9cf0;
+  --focus: #2dd4bf;
 
   --danger: #f0899f;
 
@@ -199,9 +196,9 @@
   --shadow-2: 0 4px 12px rgb(0 0 0 / 0.4);
   --shadow-3: 0 12px 32px -8px rgb(0 0 0 / 0.6);
 
-  --material-bar: #161c2b;
+  --material-bar: #1e293b;
   --material-bar-line: rgb(230 234 242 / 0.1);
-  --material-sheet: #161c2b;
+  --material-sheet: #1e293b;
 
   --cat-usaha-ink: #4ecfa4;
   --cat-usaha-bg: #0e2b22;

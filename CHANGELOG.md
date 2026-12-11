@@ -12,10 +12,15 @@ documents it was built against: the SRS, the API specification
 
 ## [Unreleased]
 
-Contract: API v1.3.3.
+Contract: API v1.3.4 (aligned with SRS v2.9 / SDD v2.2).
 
 ### Added
 
+- Expose `receipt_image_id` on transaction payloads (`TransactionOut`) and render an authenticated receipt thumbnail + full-view modal on the transaction detail page.
+- Extend OCR extraction (`POST /api/v1/transactions/ocr-upload`) with a concise 1-line Indonesian `description` candidate summary (`FR-06`) and pre-fill `#deskripsi` on `/transaksi/baru`.
+- Add read-only `baca_ringkasan_tahunan` assistant tool (`"Rekap Tahun Pajak {tax_year}"` citations, plus statutory `free_band_limit_idr` / `gross_cap_limit_idr` limits), non-PII transaction metadata (`withheld_tax_amount_idr`, `source_channel`, `rule_id`), scaled Indonesian rupiah grounding (`ribu`/`juta`/`miliar`), and local pre-scrub `[Transaksi tx_...]` reference matching so yearly totals, threshold limits, and named-client questions answer accurately without leaking PII.
+- Add bounded background AI polling (`2.5s` × 5) on `/transaksi/:id`, live debounced client search (`300ms`) on `/transaksi`, and XSS-safe Markdown rendering on `/asisten`.
+- Refine workspace UI/UX to reduce cognitive load (`AiConsentNote` semantic states, collapsed `<details>` for assistant citations, `PanduanPanel`, transaction guides, and profile audit trail, bottom form save controls, `Rp` prefixes and `0` placeholders on prior-year/spouse inputs, read-view prior-year turnover summary in `/profil`, inline link styling, tactile press transitions, and sticky-topbar `scroll-margin-top`).
 - The dashboard can open the active snapshot for a stored month, with its
   figures, full input hash, and ruleset stamp (FR-47).
 - `docker compose up frontend` runs the Vite dev server on `127.0.0.1:5173`
@@ -30,6 +35,10 @@ Contract: API v1.3.3.
 
 ### Fixed
 
+- Preserve stored 4-digit `nib_last_4` when updating an existing `has_nib` profile with omitted or empty `nib_last_4`, and pre-fill/validate the 4 digits in `/profil`.
+- Enforce required `*` DOM indicator (`AppField` `required` prop) and client-side validation on `#deskripsi` in `/transaksi/baru`, reset stale `invoice_no` / `client_name` / `amount_idr` fields across consecutive OCR uploads, and replace blocking `<Transition mode="out-in">` route wrappers with non-blocking `.route-stage` CSS enter fades so SPA transitions between capture, classification, and ledger never stall.
+- Distinguish `source: "ai"` classifications (`Keyakinan klasifikasi AI` meter and AI copy) from human overrides/clarifications on `/transaksi/:id`.
+- Render `kurang_potong` as `"Kurang potong"` and replace literal `"terbelah pada"` copy on `/dasbor`, deduplicate concurrent `usePajakStore.muat()` reads, remove the trailing period on `/transaksi`'s `"Bukan omzet usaha"` filter pill, and clarify `"terpakai dari ... · sisa ..."` counts on `/kuota`.
 - OCR normalizes valid Indonesian receipt dates (`DD/MM/YYYY`) to ISO dates.
 - The annual workpaper and dashboard show the active ruleset’s KAP/KJS with the
   self-payment label. The bundled `411128-420` cites the DJP Coretax payment

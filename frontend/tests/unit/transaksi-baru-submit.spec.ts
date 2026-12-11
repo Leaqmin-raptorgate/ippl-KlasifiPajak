@@ -51,6 +51,7 @@ describe("TransaksiBaruPage.simpan", () => {
     await flushPromises();
 
     await wrapper.get("#klien").setValue("PT Maju Bersama");
+    await wrapper.get("#deskripsi").setValue("Penjualan merchandise");
     await wrapper.get("#nominal").setValue("125000");
     const form = wrapper.get("form");
     const first = form.trigger("submit");
@@ -62,5 +63,31 @@ describe("TransaksiBaruPage.simpan", () => {
     await Promise.all([first, second]);
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/transaksi/tx-new");
+  });
+
+  it("blocks submit client-side when #deskripsi is blank", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    vi.spyOn(useProfilStore(), "muat").mockResolvedValue(undefined);
+    vi.spyOn(useKuotaStore(), "muat").mockResolvedValue(undefined);
+    const buat = vi.spyOn(useTransaksiStore(), "buat");
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", component: TransaksiBaruPage }],
+    });
+    await router.push("/");
+    await router.isReady();
+    const wrapper = mount(TransaksiBaruPage, { global: { plugins: [pinia, router] } });
+    await flushPromises();
+
+    await wrapper.get("#klien").setValue("PT Maju Bersama");
+    await wrapper.get("#nominal").setValue("125000");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(buat).not.toHaveBeenCalled();
+    expect(wrapper.get('label[for="deskripsi"]').text()).toContain("*");
+    expect(wrapper.get('label[for="klien"]').text()).toContain("*");
+    expect(wrapper.text()).toContain("Deskripsi layanan atau barang wajib diisi.");
   });
 });

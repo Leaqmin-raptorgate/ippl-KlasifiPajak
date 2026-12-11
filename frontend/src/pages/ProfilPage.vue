@@ -109,7 +109,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 function labelNib(status?: string, masked?: string | null): string {
-  if (masked) return masked;
+  if (masked) return `Punya NIB · ${masked}`;
   if (status === "no_nib") return "Tidak punya NIB";
   if (status === "has_nib") return "Punya NIB";
   return "Belum diketahui";
@@ -152,6 +152,28 @@ function formatNilaiJejak(field: string, val?: string | null): string {
   return val;
 }
 
+function labelOmzetTahunLalu(p: NonNullable<typeof profil.profile>): string {
+  const userPrior = [
+    p.prior_user_usaha_idr,
+    p.prior_user_pekerjaan_bebas_idr,
+    p.prior_user_already_final_idr,
+  ];
+  const spousePrior = p.spouse_aggregation_active
+    ? [
+        p.prior_spouse_usaha_idr,
+        p.prior_spouse_pekerjaan_bebas_idr,
+        p.prior_spouse_already_final_idr,
+      ]
+    : [];
+  const all = [...userPrior, ...spousePrior];
+  if (all.some((v) => v !== null && v !== undefined)) {
+    const total = all.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+    return rupiah(total);
+  }
+  if (p.is_new_taxpayer_current_year) return "Wajib pajak baru tahun ini";
+  return "Belum diisi";
+}
+
 const baris = computed(() => {
   const p = profil.profile;
   if (!p) return [];
@@ -172,6 +194,11 @@ const baris = computed(() => {
       key: "pasal",
       label: "Agregasi Pasal 58",
       nilai: p.spouse_aggregation_active ? "Ya" : "Tidak",
+    },
+    {
+      key: "prior_gross",
+      label: "Omzet tahun lalu",
+      nilai: labelOmzetTahunLalu(p),
     },
   ];
 });
@@ -196,7 +223,8 @@ function mulaiUbah() {
     p?.spouse_tax_status === "unknown" && p?.spouse_aggregation_active === true;
   draft.name = p?.name ?? "";
   draft.nib_status = p?.nib_status || "unknown";
-  draft.nib_last_4 = "";
+  draft.nib_last_4 =
+    p?.nib_status === "has_nib" ? (p.nib_masked?.match(/(\d{4})$/)?.[1] ?? "") : "";
   draft.kbli_code = p?.kbli_code ?? "";
   draft.business_description = p?.business_description ?? "";
   draft.spouse_tax_status = p?.spouse_tax_status || "unknown";
@@ -246,6 +274,10 @@ function booleanJawaban(raw: string): boolean | null {
 
 async function simpanData() {
   galat.value = "";
+  if (draft.nib_status === "has_nib" && !/^\d{4}$/.test(draft.nib_last_4.trim())) {
+    galat.value = "Empat digit terakhir NIB harus berupa tepat 4 digit angka.";
+    return;
+  }
   const spouseUsaha = parseAngka(draft.spouse_current_usaha_idr, "omzet usaha pasangan", 0);
   if (!spouseUsaha.ok) {
     galat.value = spouseUsaha.value;
@@ -325,7 +357,7 @@ async function simpanData() {
     name: draft.name.trim(),
     entity_type: "orang_pribadi",
     nib_status: draft.nib_status,
-    nib_last_4: draft.nib_status === "has_nib" ? draft.nib_last_4 : null,
+    nib_last_4: draft.nib_status === "has_nib" ? draft.nib_last_4.trim() : null,
     kbli_code: draft.kbli_code.trim(),
     business_description: draft.business_description.trim(),
     marital_status: profil.profile?.marital_status ?? "unknown",
@@ -377,14 +409,16 @@ const konfirmasiGagal = computed(() =>
 
 onMounted(() => {
   void profil.muat().then(() => {
-    if (onboarding.value && profil.profile && !profil.profile.nib_status) mulaiUbah();
+    if (onboarding.value && (profil.belumAda || (profil.profile && !profil.profile.nib_status))) {
+      mulaiUbah();
+    }
     if (session.user && profil.profile) void panduan.muat();
     else panduan.bersihkan();
   });
   void kuota.muat();
   // The device list reads /auth/sessions, so it is only fetched while the block
   // that renders it exists.
-  if (CAPABILITIES.activeSessions) void profil.muatSesi();
+  if (!onboarding.value && CAPABILITIES.activeSessions) void profil.muatSesi();
 });
 
 function bukaSheet() {
@@ -412,13 +446,13 @@ async function jalankanHapus() {
 
 <template>
   <div class="page">
-    <div v-if="onboarding" role="status">
+    <div v-if="onboarding" class="onboarding-intro" role="status">
       <h2>Siapkan profil tahun pajak</h2>
       <p>
         Isi status NIB untuk mulai mencatat transaksi. Anda dapat melengkapi jawaban lain nanti.
       </p>
     </div>
-    <header class="lede">
+    <header v-if="!onboarding" class="lede">
       <span class="avatar" aria-hidden="true">{{ inisial }}</span>
       <div class="ident">
         <h2 class="t1">{{ profil.profile?.name || session.tampilanNama }}</h2>
@@ -432,7 +466,13 @@ async function jalankanHapus() {
       subtitle="Orang pribadi saja. NIB disimpan empat digit terakhir, ditampilkan tertutup."
     >
       <template #actions>
-        <AppButton v-if="!sedangUbah" variant="ghost" size="sm" icon="ubah" @click="mulaiUbah">
+        <AppButton
+          v-if="!sedangUbah && (!onboarding || profil.profile?.nib_status)"
+          variant="ghost"
+          size="sm"
+          icon="ubah"
+          @click="mulaiUbah"
+        >
           {{ profil.profile ? "Ubah" : "Buat profil" }}
         </AppButton>
       </template>
@@ -440,7 +480,7 @@ async function jalankanHapus() {
       <p v-if="profil.belumAda && !sedangUbah" class="demo-cat">
         Profil tahun ini belum dibuat. Isi status NIB sebelum mencatat transaksi.
       </p>
-      <p v-if="galat" class="demo-cat" role="alert">{{ galat }}</p>
+      <p v-if="galat || profil.pesan" class="demo-cat" role="alert">{{ galat || profil.pesan }}</p>
 
       <template v-if="!sedangUbah && baris.length">
         <dl class="baca">
@@ -449,21 +489,23 @@ async function jalankanHapus() {
             <dd class="nilai figure">{{ b.nilai }}</dd>
           </div>
         </dl>
-        <div v-if="profil.profile?.audit_trail.length" class="riwayat">
-          <p class="u-label riwayat-judul">Riwayat perubahan</p>
-          <ul class="baca">
+        <details v-if="profil.profile?.audit_trail.length" class="riwayat">
+          <summary class="riwayat-ringkas">
+            Riwayat perubahan ({{ profil.profile.audit_trail.length }})
+          </summary>
+          <ul class="baca riwayat-daftar">
             <li v-for="(jejak, i) in profil.profile.audit_trail" :key="i" class="baca-row">
               <span class="u-label">{{ FIELD_LABELS[jejak.field] || jejak.field }}</span>
-              <span>
+              <span class="riwayat-nilai">
                 {{ formatNilaiJejak(jejak.field, jejak.old_value) }} →
                 {{ formatNilaiJejak(jejak.field, jejak.new_value) }}
               </span>
             </li>
           </ul>
-        </div>
+        </details>
       </template>
 
-      <div v-else class="form">
+      <div v-if="sedangUbah" class="form">
         <section class="sek" aria-labelledby="sek-identitas">
           <header class="sek-head">
             <h3 id="sek-identitas" class="sek-judul">Identitas usaha</h3>
@@ -490,354 +532,408 @@ async function jalankanHapus() {
                 inputmode="numeric"
               />
             </AppField>
-            <AppField label="KBLI" for-id="p-kbli">
-              <AppInput id="p-kbli" v-model="draft.kbli_code" />
-            </AppField>
-            <AppField label="Uraian usaha" for-id="p-usaha" class="lebar">
-              <AppInput id="p-usaha" v-model="draft.business_description" />
-            </AppField>
-          </div>
-        </section>
-
-        <section class="sek" aria-labelledby="sek-pasangan">
-          <header class="sek-head">
-            <h3 id="sek-pasangan" class="sek-judul">Pasangan dan agregasi</h3>
-            <p class="sek-sub">Hanya PH/MT yang mengaktifkan agregasi Pasal 58.</p>
-          </header>
-          <div class="grid">
-            <AppField
-              label="Status perpajakan pasangan"
-              for-id="p-status-pasangan"
-              hint="Pilih belum tahu jika belum yakin. Hanya PH/MT yang mengaktifkan agregasi Pasal 58."
-              class="lebar"
-            >
-              <AppSelect
-                id="p-status-pasangan"
-                v-model="draft.spouse_tax_status"
-                :options="spouseTaxOptions"
-              />
-              <p v-if="simpanDikunci" class="peringatan-pasangan" role="alert">
-                Agregasi Pasal 58 tercatat aktif, tetapi status perpajakan pasangan belum diketahui.
-                Pilih statusnya dulu sebelum menyimpan.
-              </p>
-            </AppField>
-          </div>
-        </section>
-
-        <section class="sek" aria-labelledby="sek-status">
-          <header class="sek-head">
-            <h3 id="sek-status" class="sek-judul">Status pajak tahun ini</h3>
-            <p class="sek-sub">Jawab sesuai keadaan Anda. Belum tahu boleh dibiarkan kosong.</p>
-          </header>
-          <div class="grid">
-            <AppField
-              label="Memilih tarif umum Pasal 17?"
-              for-id="p-pasal17"
-              hint="Belum tahu dapat dibiarkan kosong."
-            >
-              <AppSelect
-                id="p-pasal17"
-                v-model="draft.has_selected_article_17"
-                :options="jawabanOpsi"
-              />
-            </AppField>
-            <AppField
-              label="Memiliki Perseroan Perorangan?"
-              for-id="p-ptperorangan"
-              hint="Belum tahu dapat dibiarkan kosong."
-            >
-              <AppSelect
-                id="p-ptperorangan"
-                v-model="draft.has_sole_proprietor_company"
-                :options="jawabanOpsi"
-              />
-            </AppField>
-            <AppField
-              label="Menerima gaji sebagai pegawai?"
-              for-id="p-gaji"
-              hint="Belum tahu dapat dibiarkan kosong."
-            >
-              <AppSelect id="p-gaji" v-model="draft.receives_salary" :options="jawabanOpsi" />
-            </AppField>
-            <AppField
-              label="Wajib pajak baru tahun ini?"
-              for-id="p-wpbaru"
-              hint="Belum tahu dapat dibiarkan kosong."
-            >
-              <AppSelect
-                id="p-wpbaru"
-                v-model="draft.is_new_taxpayer_current_year"
-                :options="jawabanOpsi"
-              />
-            </AppField>
-          </div>
-        </section>
-
-        <section
-          v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
-          class="sek"
-          aria-labelledby="sek-kini"
-        >
-          <header class="sek-head">
-            <h3 id="sek-kini" class="sek-judul">Omzet dan penghasilan pasangan tahun ini</h3>
-            <p class="sek-sub">Angka rupiah bulat. Isi 0 jika tidak ada.</p>
-          </header>
-          <div class="grid">
-            <AppField label="Omzet usaha pasangan tahun ini" for-id="p-su">
-              <AppInput
-                id="p-su"
-                v-model="draft.spouse_current_usaha_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-            <AppField label="Pekerjaan bebas pasangan tahun ini" for-id="p-sp">
-              <AppInput
-                id="p-sp"
-                v-model="draft.spouse_current_pekerjaan_bebas_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-            <AppField label="Final tersendiri pasangan tahun ini" for-id="p-sf">
-              <AppInput
-                id="p-sf"
-                v-model="draft.spouse_current_already_final_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-          </div>
-        </section>
-
-        <section class="sek" aria-labelledby="sek-lalu">
-          <header class="sek-head">
-            <h3 id="sek-lalu" class="sek-judul">Penghasilan tahun lalu</h3>
-            <p class="sek-sub">Dikosongkan jika tidak diketahui.</p>
-          </header>
-          <div class="grid">
-            <AppField label="Usaha Anda tahun lalu" for-id="p-pu">
-              <AppInput id="p-pu" v-model="draft.prior_user_usaha_idr" mono inputmode="numeric" />
-            </AppField>
-            <AppField label="Pekerjaan bebas Anda tahun lalu" for-id="p-pp">
-              <AppInput
-                id="p-pp"
-                v-model="draft.prior_user_pekerjaan_bebas_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-            <AppField label="Final tersendiri Anda tahun lalu" for-id="p-pf">
-              <AppInput
-                id="p-pf"
-                v-model="draft.prior_user_already_final_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-            <AppField
-              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
-              label="Usaha pasangan tahun lalu"
-              for-id="p-psu"
-            >
-              <AppInput
-                id="p-psu"
-                v-model="draft.prior_spouse_usaha_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-            <AppField
-              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
-              label="Pekerjaan bebas pasangan tahun lalu"
-              for-id="p-psp"
-            >
-              <AppInput
-                id="p-psp"
-                v-model="draft.prior_spouse_pekerjaan_bebas_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
-            <AppField
-              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
-              label="Final tersendiri pasangan tahun lalu"
-              for-id="p-psf"
-            >
-              <AppInput
-                id="p-psf"
-                v-model="draft.prior_spouse_already_final_idr"
-                mono
-                inputmode="numeric"
-              />
-            </AppField>
           </div>
         </section>
 
         <div class="aksi">
-          <AppButton variant="ghost" @click="batalUbah">Batal</AppButton>
+          <AppButton v-if="!onboarding" variant="ghost" @click="batalUbah">Batal</AppButton>
           <AppButton variant="primary" icon="check" :disabled="simpanDikunci" @click="simpanData">
             {{ onboarding ? "Simpan dan lanjut" : "Simpan" }}
           </AppButton>
         </div>
-      </div>
-    </AppCard>
 
-    <AppCard
-      id="privasi-ai"
-      title="Privasi dan AI"
-      subtitle="Persetujuan berlaku untuk klasifikasi, baca struk, dan asisten."
-    >
-      <AiConsentNote />
-    </AppCard>
+        <details class="rincian" :open="perluPilihPasangan || undefined">
+          <summary>Lengkapi rincian profil (opsional)</summary>
+          <div class="rincian-isi">
+            <section class="sek" aria-labelledby="sek-usaha">
+              <header class="sek-head">
+                <h3 id="sek-usaha" class="sek-judul">Rincian usaha</h3>
+              </header>
+              <div class="grid">
+                <AppField label="KBLI" for-id="p-kbli">
+                  <AppInput id="p-kbli" v-model="draft.kbli_code" />
+                </AppField>
+                <AppField label="Uraian usaha" for-id="p-usaha" class="lebar">
+                  <AppInput id="p-usaha" v-model="draft.business_description" />
+                </AppField>
+              </div>
+            </section>
 
-    <PanduanPanel v-if="profil.profile" />
+            <section class="sek" aria-labelledby="sek-pasangan">
+              <header class="sek-head">
+                <h3 id="sek-pasangan" class="sek-judul">Pasangan dan agregasi</h3>
+                <p class="sek-sub">Hanya PH/MT yang mengaktifkan agregasi Pasal 58.</p>
+              </header>
+              <div class="grid">
+                <AppField
+                  label="Status perpajakan pasangan"
+                  for-id="p-status-pasangan"
+                  hint="Pilih belum tahu jika belum yakin. Hanya PH/MT yang mengaktifkan agregasi Pasal 58."
+                  class="lebar"
+                >
+                  <AppSelect
+                    id="p-status-pasangan"
+                    v-model="draft.spouse_tax_status"
+                    :options="spouseTaxOptions"
+                  />
+                  <p v-if="simpanDikunci" class="peringatan-pasangan" role="alert">
+                    Agregasi Pasal 58 tercatat aktif, tetapi status perpajakan pasangan belum
+                    diketahui. Pilih statusnya dulu sebelum menyimpan.
+                  </p>
+                </AppField>
+              </div>
+            </section>
 
-    <AppCard title="Preferensi" subtitle="Berlaku untuk akun ini di perangkat ini.">
-      <div class="tema">
-        <span class="tema-ic">
-          <AppIcon
-            :name="session.theme === 'dark' ? 'bulan' : 'matahari'"
-            :size="18"
-            :stroke-width="1.7"
-          />
-        </span>
-        <div class="tema-teks">
-          <p class="baris-judul">{{ session.theme === "dark" ? "Mode gelap" : "Mode terang" }}</p>
-          <p class="baris-sub">Pilihan yang sama ada di halaman Kuota dan langganan.</p>
-        </div>
-        <AppSegmented
-          class="tema-seg"
-          :model-value="session.theme"
-          :options="temaOpsi"
-          aria-label="Tampilan aplikasi"
-          @update:model-value="gantiTema"
-        />
-      </div>
-    </AppCard>
+            <section class="sek" aria-labelledby="sek-status">
+              <header class="sek-head">
+                <h3 id="sek-status" class="sek-judul">Status pajak tahun ini</h3>
+                <p class="sek-sub">Jawab sesuai keadaan Anda. Belum tahu boleh dibiarkan kosong.</p>
+              </header>
+              <div class="grid">
+                <AppField label="Memilih tarif umum Pasal 17?" for-id="p-pasal17">
+                  <AppSelect
+                    id="p-pasal17"
+                    v-model="draft.has_selected_article_17"
+                    :options="jawabanOpsi"
+                  />
+                </AppField>
+                <AppField label="Memiliki Perseroan Perorangan?" for-id="p-ptperorangan">
+                  <AppSelect
+                    id="p-ptperorangan"
+                    v-model="draft.has_sole_proprietor_company"
+                    :options="jawabanOpsi"
+                  />
+                </AppField>
+                <AppField label="Menerima gaji sebagai pegawai?" for-id="p-gaji">
+                  <AppSelect id="p-gaji" v-model="draft.receives_salary" :options="jawabanOpsi" />
+                </AppField>
+                <AppField label="Wajib pajak baru tahun ini?" for-id="p-wpbaru">
+                  <AppSelect
+                    id="p-wpbaru"
+                    v-model="draft.is_new_taxpayer_current_year"
+                    :options="jawabanOpsi"
+                  />
+                </AppField>
+              </div>
+            </section>
 
-    <!-- Both rows need a route that is not there yet, so the card only renders
-         while at least one of them is on; an empty security card says nothing. -->
-    <AppCard
-      v-if="CAPABILITIES.passwordReset || CAPABILITIES.activeSessions"
-      title="Keamanan"
-      subtitle="Sesi perangkat ini. Keluar hanya membatalkan sesi yang sedang dipakai."
-    >
-      <div class="baris-grup">
-        <div v-if="CAPABILITIES.passwordReset" class="baris-tunggal">
-          <div class="baris-teks">
-            <p class="baris-judul">Kata sandi</p>
-            <p class="baris-sub">Atur ulang lewat surel. Token tidak disimpan di peramban.</p>
+            <section
+              v-show="draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'"
+              class="sek"
+              aria-labelledby="sek-kini"
+            >
+              <header class="sek-head">
+                <h3 id="sek-kini" class="sek-judul">Omzet dan penghasilan pasangan tahun ini</h3>
+                <p class="sek-sub">
+                  Angka rupiah bulat. Isi 0 jika tidak ada; kolom kosong juga disimpan sebagai 0.
+                </p>
+              </header>
+              <div class="grid">
+                <AppField label="Omzet usaha pasangan tahun ini" for-id="p-su">
+                  <AppInput
+                    id="p-su"
+                    v-model="draft.spouse_current_usaha_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField label="Pekerjaan bebas pasangan tahun ini" for-id="p-sp">
+                  <AppInput
+                    id="p-sp"
+                    v-model="draft.spouse_current_pekerjaan_bebas_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField label="Final tersendiri pasangan tahun ini" for-id="p-sf">
+                  <AppInput
+                    id="p-sf"
+                    v-model="draft.spouse_current_already_final_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+              </div>
+            </section>
+
+            <section class="sek" aria-labelledby="sek-lalu">
+              <header class="sek-head">
+                <h3 id="sek-lalu" class="sek-judul">Penghasilan tahun lalu</h3>
+                <p class="sek-sub">Isi 0 jika tidak ada; kosongkan jika belum diketahui.</p>
+              </header>
+              <div class="grid">
+                <AppField label="Usaha Anda tahun lalu" for-id="p-pu">
+                  <AppInput
+                    id="p-pu"
+                    v-model="draft.prior_user_usaha_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField label="Pekerjaan bebas Anda tahun lalu" for-id="p-pp">
+                  <AppInput
+                    id="p-pp"
+                    v-model="draft.prior_user_pekerjaan_bebas_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField label="Final tersendiri Anda tahun lalu" for-id="p-pf">
+                  <AppInput
+                    id="p-pf"
+                    v-model="draft.prior_user_already_final_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField
+                  v-show="
+                    draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'
+                  "
+                  label="Usaha pasangan tahun lalu"
+                  for-id="p-psu"
+                >
+                  <AppInput
+                    id="p-psu"
+                    v-model="draft.prior_spouse_usaha_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField
+                  v-show="
+                    draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'
+                  "
+                  label="Pekerjaan bebas pasangan tahun lalu"
+                  for-id="p-psp"
+                >
+                  <AppInput
+                    id="p-psp"
+                    v-model="draft.prior_spouse_pekerjaan_bebas_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+                <AppField
+                  v-show="
+                    draft.spouse_tax_status === 'separate' || draft.spouse_tax_status === 'joint'
+                  "
+                  label="Final tersendiri pasangan tahun lalu"
+                  for-id="p-psf"
+                >
+                  <AppInput
+                    id="p-psf"
+                    v-model="draft.prior_spouse_already_final_idr"
+                    mono
+                    inputmode="numeric"
+                    placeholder="0"
+                  >
+                    <template #pre>Rp</template>
+                  </AppInput>
+                </AppField>
+              </div>
+            </section>
+
+            <div class="aksi aksi-bawah">
+              <AppButton v-if="!onboarding" variant="ghost" @click="batalUbah">Batal</AppButton>
+              <AppButton
+                variant="primary"
+                icon="check"
+                :disabled="simpanDikunci"
+                @click="simpanData"
+              >
+                {{ onboarding ? "Simpan dan lanjut" : "Simpan perubahan" }}
+              </AppButton>
+            </div>
           </div>
-          <AppButton to="/atur-ulang" variant="outline" size="sm" icon="kunci">
-            Atur ulang kata sandi
+        </details>
+      </div>
+    </AppCard>
+
+    <template v-if="!onboarding">
+      <AppCard
+        id="privasi-ai"
+        title="Privasi dan AI"
+        subtitle="Persetujuan berlaku untuk klasifikasi, baca struk, dan asisten."
+      >
+        <AiConsentNote />
+      </AppCard>
+
+      <PanduanPanel v-if="profil.profile" />
+
+      <AppCard title="Preferensi" subtitle="Berlaku untuk akun ini di perangkat ini.">
+        <div class="tema">
+          <span class="tema-ic">
+            <AppIcon
+              :name="session.theme === 'dark' ? 'bulan' : 'matahari'"
+              :size="18"
+              :stroke-width="1.7"
+            />
+          </span>
+          <div class="tema-teks">
+            <p class="baris-judul">{{ session.theme === "dark" ? "Mode gelap" : "Mode terang" }}</p>
+            <p class="baris-sub">Pilihan yang sama ada di halaman Kuota dan langganan.</p>
+          </div>
+          <AppSegmented
+            class="tema-seg"
+            :model-value="session.theme"
+            :options="temaOpsi"
+            aria-label="Tampilan aplikasi"
+            @update:model-value="gantiTema"
+          />
+        </div>
+      </AppCard>
+
+      <!-- Both rows need a route that is not there yet, so the card only renders
+         while at least one of them is on; an empty security card says nothing. -->
+      <AppCard
+        v-if="CAPABILITIES.passwordReset || CAPABILITIES.activeSessions"
+        title="Keamanan"
+        subtitle="Sesi perangkat ini. Keluar hanya membatalkan sesi yang sedang dipakai."
+      >
+        <div class="baris-grup">
+          <div v-if="CAPABILITIES.passwordReset" class="baris-tunggal">
+            <div class="baris-teks">
+              <p class="baris-judul">Kata sandi</p>
+              <p class="baris-sub">Atur ulang lewat surel. Token tidak disimpan di peramban.</p>
+            </div>
+            <AppButton to="/atur-ulang" variant="outline" size="sm" icon="kunci">
+              Atur ulang kata sandi
+            </AppButton>
+          </div>
+
+          <div v-if="CAPABILITIES.activeSessions" class="baris-tunggal">
+            <div class="baris-teks">
+              <p class="baris-judul">Perangkat aktif</p>
+              <p class="baris-sub">
+                {{ profil.sesiPesan || "Perangkat yang masih punya sesi aktif." }}
+              </p>
+            </div>
+            <AppButton
+              variant="outline"
+              size="sm"
+              icon="shield"
+              @click="catatanKeamanan = 'perangkat'"
+            >
+              Kelola perangkat
+            </AppButton>
+          </div>
+        </div>
+
+        <div v-if="CAPABILITIES.activeSessions && catatanKeamanan === 'perangkat'" class="kunci">
+          <div v-for="s in profil.sesi" :key="s.id" class="kunci-row">
+            <span>
+              {{ s.device_label }}
+              <span class="kunci-sub">{{ tanggalWaktuJakarta(s.last_seen_at) }}</span>
+            </span>
+            <AppPill v-if="s.current" size="sm" label="Perangkat ini" tone="usaha" />
+            <AppButton v-else variant="ghost" size="sm" @click="profil.cabut(s.id)"
+              >Cabut</AppButton
+            >
+          </div>
+          <AppButton variant="outline" size="sm" @click="profil.cabutLain()">
+            Keluar dari semua perangkat lain
           </AppButton>
         </div>
+      </AppCard>
 
-        <div v-if="CAPABILITIES.activeSessions" class="baris-tunggal">
+      <AppCard
+        title="Zona berbahaya"
+        subtitle="Menghapus profil, transaksi, citra, dan cuplikan. Pesanan pembayaran tetap tanpa identitas."
+        class="bahaya"
+      >
+        <div class="bahaya-row">
           <div class="baris-teks">
-            <p class="baris-judul">Perangkat aktif</p>
+            <p class="baris-judul">Hapus akun dan semua data</p>
             <p class="baris-sub">
-              {{ profil.sesiPesan || "Perangkat yang masih punya sesi aktif." }}
+              Ketik teks konfirmasi persis seperti yang diminta. Tindakan ini permanen.
             </p>
           </div>
-          <AppButton
-            variant="outline"
-            size="sm"
-            icon="shield"
-            @click="catatanKeamanan = 'perangkat'"
+          <AppButton variant="danger" icon="sampah" @click="bukaSheet"> Hapus akun </AppButton>
+        </div>
+      </AppCard>
+
+      <WorkpaperNote />
+
+      <AppSheet
+        v-model:open="sheetBuka"
+        title="Hapus akun dan semua data?"
+        :subtitle="`Ketik ${HAPUS_AKUN} untuk membuka tombol penghapusan.`"
+        :error="konfirmasiGagal ? konfirmasiGagal : galat"
+        @close="tutupSheet"
+      >
+        <p v-if="!sudahDiconfirmasi" class="sheet-teks">
+          Semua transaksi yang tercatat, seluruh kertas kerja, dan jawaban klarifikasi Anda akan
+          hilang permanen. Data yang sudah diunduh sebelumnya tidak ikut terhapus dari perangkat
+          Anda.
+        </p>
+
+        <div v-if="!sudahDiconfirmasi" class="sheet-form">
+          <AppField
+            :label="`Ketik ${HAPUS_AKUN}`"
+            for-id="konfirmasi-hapus"
+            :hint="
+              konfirmasi
+                ? `Ketik persis ${HAPUS_AKUN}, huruf kapital semua.`
+                : 'Tiga kata huruf kapital semua, persis seperti contoh di atas.'
+            "
           >
-            Kelola perangkat
-          </AppButton>
+            <AppInput
+              id="konfirmasi-hapus"
+              v-model="konfirmasi"
+              autocomplete="off"
+              :placeholder="HAPUS_AKUN"
+              :invalid="konfirmasi.length > 0 && !bisaHapus"
+            />
+          </AppField>
         </div>
-      </div>
 
-      <div v-if="CAPABILITIES.activeSessions && catatanKeamanan === 'perangkat'" class="kunci">
-        <div v-for="s in profil.sesi" :key="s.id" class="kunci-row">
-          <span>
-            {{ s.device_label }}
-            <span class="kunci-sub">{{ tanggalWaktuJakarta(s.last_seen_at) }}</span>
-          </span>
-          <AppPill v-if="s.current" size="sm" label="Perangkat ini" tone="usaha" />
-          <AppButton v-else variant="ghost" size="sm" @click="profil.cabut(s.id)">Cabut</AppButton>
-        </div>
-        <AppButton variant="outline" size="sm" @click="profil.cabutLain()">
-          Keluar dari semua perangkat lain
-        </AppButton>
-      </div>
-    </AppCard>
-
-    <AppCard
-      title="Zona berbahaya"
-      subtitle="Menghapus profil, transaksi, citra, dan cuplikan. Pesanan pembayaran tetap tanpa identitas."
-      class="bahaya"
-    >
-      <div class="bahaya-row">
-        <div class="baris-teks">
-          <p class="baris-judul">Hapus akun dan semua data</p>
-          <p class="baris-sub">
-            Ketik teks konfirmasi persis seperti yang diminta. Tindakan ini permanen.
+        <div v-else class="sheet-done">
+          <AppIcon name="checkCircle" :size="20" :stroke-width="1.8" />
+          <p>
+            Seluruh data profil, transaksi, citra, dan cuplikan pajak Anda telah dihapus secara
+            permanen.
           </p>
         </div>
-        <AppButton variant="danger" icon="sampah" @click="bukaSheet"> Hapus akun </AppButton>
-      </div>
-    </AppCard>
 
-    <WorkpaperNote />
-
-    <AppSheet
-      v-model:open="sheetBuka"
-      title="Hapus akun dan semua data?"
-      :subtitle="`Ketik ${HAPUS_AKUN} untuk membuka tombol penghapusan.`"
-      :error="konfirmasiGagal ? konfirmasiGagal : galat"
-      @close="tutupSheet"
-    >
-      <p v-if="!sudahDiconfirmasi" class="sheet-teks">
-        Semua transaksi yang tercatat, seluruh kertas kerja, dan jawaban klarifikasi Anda akan
-        hilang permanen. Data yang sudah diunduh sebelumnya tidak ikut terhapus dari perangkat Anda.
-      </p>
-
-      <div v-if="!sudahDiconfirmasi" class="sheet-form">
-        <AppField
-          :label="`Ketik ${HAPUS_AKUN}`"
-          for-id="konfirmasi-hapus"
-          :hint="
-            konfirmasi
-              ? `Ketik persis ${HAPUS_AKUN}, huruf kapital semua.`
-              : 'Tiga kata huruf kapital semua, persis seperti contoh di atas.'
-          "
-        >
-          <AppInput
-            id="konfirmasi-hapus"
-            v-model="konfirmasi"
-            autocomplete="off"
-            :placeholder="HAPUS_AKUN"
-            :invalid="konfirmasi.length > 0 && !bisaHapus"
-          />
-        </AppField>
-      </div>
-
-      <div v-else class="sheet-done">
-        <AppIcon name="checkCircle" :size="20" :stroke-width="1.8" />
-        <p>
-          Seluruh data profil, transaksi, citra, dan cuplikan pajak Anda telah dihapus secara
-          permanen.
-        </p>
-      </div>
-
-      <template #footer>
-        <AppButton v-if="!sudahDiconfirmasi" variant="ghost" @click="tutupSheet">Batal</AppButton>
-        <AppButton
-          v-if="!sudahDiconfirmasi"
-          variant="danger"
-          :disabled="!bisaHapus"
-          @click="jalankanHapus"
-        >
-          Hapus permanen
-        </AppButton>
-        <AppButton v-else variant="primary" @click="tutupSheet">Tutup</AppButton>
-      </template>
-    </AppSheet>
+        <template #footer>
+          <AppButton v-if="!sudahDiconfirmasi" variant="ghost" @click="tutupSheet">Batal</AppButton>
+          <AppButton
+            v-if="!sudahDiconfirmasi"
+            variant="danger"
+            :disabled="!bisaHapus"
+            @click="jalankanHapus"
+          >
+            Hapus permanen
+          </AppButton>
+          <AppButton v-else variant="primary" @click="tutupSheet">Tutup</AppButton>
+        </template>
+      </AppSheet>
+    </template>
   </div>
 </template>
 
@@ -848,6 +944,19 @@ async function jalankanHapus() {
   gap: var(--s-6);
   max-width: var(--canvas-max);
   margin-inline: auto;
+}
+
+.onboarding-intro {
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+}
+
+.onboarding-intro h2 {
+  font: var(--t-title-2);
+  margin-bottom: var(--s-2);
 }
 
 /* ---- Identity ---------------------------------------------------------- */
@@ -938,11 +1047,55 @@ async function jalankanHapus() {
   border-top: 1px solid var(--hairline);
 }
 
-.riwayat-judul {
-  margin-bottom: var(--s-3);
+.riwayat-ringkas {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
   font: var(--t-label);
   font-weight: 600;
   color: var(--ink-2);
+  list-style: none;
+  padding: var(--s-1) 0;
+}
+
+.riwayat-ringkas::-webkit-details-marker {
+  display: none;
+}
+
+.riwayat-ringkas::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--t-fast) var(--ease-out-soft);
+}
+
+.riwayat[open] > .riwayat-ringkas::before {
+  transform: rotate(45deg);
+}
+
+.riwayat-ringkas:hover {
+  color: var(--ink);
+}
+
+.riwayat-ringkas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.riwayat-daftar {
+  margin-top: var(--s-3);
+}
+
+.riwayat-nilai {
+  font: var(--t-body-sm);
+  color: var(--ink-2);
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .baca .u-label {
@@ -955,27 +1108,27 @@ async function jalankanHapus() {
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--s-6);
+  gap: var(--s-5);
 }
 
-/* One bordered section per topic. Fields sit in one column on a phone and in
-   two from 720px. Explanatory copy stays under the heading, not in the fields. */
+/* Clean typographic section dividers inside the profile card (no nested card borders). */
 .sek {
   display: flex;
   flex-direction: column;
-  gap: var(--s-5);
-  padding: var(--s-5);
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  gap: var(--s-4);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--hairline);
+}
+
+.form > .sek:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .sek-head {
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
-  padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--hairline);
 }
 
 .sek-judul {
@@ -988,6 +1141,59 @@ async function jalankanHapus() {
   font: var(--t-body-sm);
   color: var(--ink-2);
   line-height: 1.5;
+}
+
+.rincian {
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--s-3);
+}
+
+.rincian summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--accent);
+  font: var(--t-label);
+  font-weight: 600;
+  padding: var(--s-2) 0;
+  list-style: none;
+}
+
+.rincian summary::-webkit-details-marker {
+  display: none;
+}
+
+.rincian summary::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--t-fast) var(--ease-out-soft);
+}
+
+.rincian[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.rincian summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.rincian-isi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding-top: var(--s-4);
+}
+
+.aksi-bawah {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--hairline);
 }
 
 .grid {

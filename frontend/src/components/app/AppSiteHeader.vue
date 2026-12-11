@@ -1,12 +1,5 @@
 <script setup lang="ts">
-/**
- * Site header: one bar on every width.
- *
- * Product mark at the left, text navigation beside it, and the account control
- * at the right. Below 880px the text navigation collapses into a "Menu" button
- * that opens a full-width panel under the header. Both disclosures close on a
- * route change, on Escape, and on a click outside them.
- */
+/** Workspace navigation with a desktop sidebar and a mobile disclosure. */
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -91,7 +84,7 @@ async function keluar() {
 
 function ubahTema() {
   session.toggleTheme();
-  tutupSemua();
+  tutupSemua(akunButton.value);
 }
 </script>
 
@@ -103,19 +96,6 @@ function ubahTema() {
         <span class="word">KlasifiPajak</span>
       </RouterLink>
 
-      <nav class="nav" aria-label="Navigasi utama">
-        <RouterLink
-          v-for="t in NAVIGASI"
-          :key="t.to"
-          :to="t.to"
-          class="link"
-          :class="{ on: aktif(t.to) }"
-          :aria-current="aktif(t.to) ? 'page' : undefined"
-        >
-          {{ t.label }}
-        </RouterLink>
-      </nav>
-
       <div class="end">
         <button
           ref="menuButton"
@@ -125,7 +105,7 @@ function ubahTema() {
           :aria-expanded="menuOpen ? 'true' : 'false'"
           @click="toggleMenu"
         >
-          <AppIcon name="menu" :size="20" :stroke-width="1.8" />
+          <AppIcon :name="menuOpen ? 'tutup' : 'menu'" :size="20" :stroke-width="1.8" />
           <span>Menu</span>
         </button>
 
@@ -173,17 +153,32 @@ function ubahTema() {
       </div>
     </div>
 
+    <nav class="nav" aria-label="Navigasi ruang kerja">
+      <RouterLink
+        v-for="t in NAVIGASI"
+        :key="t.to"
+        :to="t.to"
+        class="link"
+        :class="{ on: aktif(t.to), action: t.action }"
+        :aria-current="aktif(t.to) ? 'page' : undefined"
+      >
+        <AppIcon :name="t.icon" :size="20" />
+        {{ t.label }}
+      </RouterLink>
+    </nav>
+
     <div id="menu-utama" v-show="menuOpen" class="drawer">
       <nav class="drawer-nav" aria-label="Menu utama">
         <RouterLink
           v-for="t in NAVIGASI"
           :key="t.to"
           :to="t.to"
-          class="drawer-link"
-          :class="{ on: aktif(t.to) }"
+          class="link"
+          :class="{ on: aktif(t.to), action: t.action }"
           :aria-current="aktif(t.to) ? 'page' : undefined"
-          @click="tutupSemua()"
+          @click="tutupSemua(menuButton)"
         >
+          <AppIcon :name="t.icon" :size="20" />
           {{ t.label }}
         </RouterLink>
       </nav>
@@ -203,11 +198,10 @@ function ubahTema() {
 .inner {
   display: flex;
   align-items: center;
-  gap: var(--s-6);
+  gap: var(--s-2);
   height: var(--header-h);
-  max-width: var(--canvas-max);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
+  padding-inline: max(var(--gutter), env(safe-area-inset-left))
+    max(var(--gutter), env(safe-area-inset-right));
 }
 
 @media (min-width: 880px) {
@@ -220,6 +214,7 @@ function ubahTema() {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
+  min-height: 2.75rem;
   flex: none;
   color: var(--ink);
   border-radius: var(--r-md);
@@ -241,20 +236,15 @@ function ubahTema() {
   white-space: nowrap;
 }
 
-/* Text navigation. Hidden under 880px, where the Menu button takes over. */
 .nav {
   display: none;
-  align-items: center;
-  gap: var(--s-1);
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
 }
 
 .link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  height: 2.25rem;
+  gap: var(--s-3);
+  min-height: 2.75rem;
   padding-inline: var(--s-3);
   border-radius: var(--r-md);
   font: var(--t-label);
@@ -274,6 +264,23 @@ function ubahTema() {
   color: var(--accent-soft-ink);
   background: var(--accent-soft);
   font-weight: 600;
+}
+
+.link.action {
+  margin-block: var(--s-1);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.link.action:hover {
+  background: var(--accent-hover);
+}
+
+.link.action.on {
+  box-shadow:
+    inset 0 0 0 2px var(--accent-soft),
+    inset 0 0 0 3px var(--accent-soft-ink);
 }
 
 .end {
@@ -308,8 +315,8 @@ function ubahTema() {
 .avatar {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: var(--r-full);
   background: var(--accent-soft);
   color: var(--accent-soft-ink);
@@ -324,7 +331,10 @@ function ubahTema() {
   position: absolute;
   right: 0;
   top: calc(100% + var(--s-2));
-  width: 16rem;
+  width: min(16rem, calc(100vw - var(--gutter) * 2));
+  max-height: calc(100dvh - var(--header-h) - var(--s-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--s-2);
   background: var(--surface);
   border: 1px solid var(--hairline);
@@ -381,6 +391,9 @@ function ubahTema() {
   left: 0;
   right: 0;
   top: 100%;
+  max-height: calc(100dvh - var(--header-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border-bottom: 1px solid var(--hairline);
   box-shadow: var(--shadow-2);
@@ -389,42 +402,30 @@ function ubahTema() {
 .drawer-nav {
   display: flex;
   flex-direction: column;
-  max-width: var(--canvas-max);
-  margin-inline: auto;
-  padding: var(--s-2) var(--gutter) var(--s-4);
+  gap: var(--s-1);
+  padding: var(--s-3) max(var(--gutter), env(safe-area-inset-left))
+    max(var(--s-4), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-right));
 }
 
-.drawer-link {
-  display: flex;
-  align-items: center;
-  min-height: 3rem;
-  padding-inline: var(--s-3);
-  border-radius: var(--r-md);
-  font: var(--t-body);
-  color: var(--ink);
-}
-
-.drawer-link:hover {
-  background: var(--surface-sunken);
-}
-
-.drawer-link.on {
-  color: var(--accent-soft-ink);
-  background: var(--accent-soft);
-  font-weight: 600;
-}
-
-@media (min-width: 880px) {
+@media (min-width: 1120px) {
   .nav {
+    position: fixed;
+    inset: calc(var(--header-h) + 1px) auto 0 0;
     display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    width: var(--sidebar-w);
+    padding: var(--s-5) var(--s-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    border-inline-end: 1px solid var(--hairline);
   }
 
   .menu-btn {
     display: none;
   }
 
-  /* The panel can only be open below 880px; if the window widens while it is
-     open, it must not linger. */
   .drawer {
     display: none !important;
   }

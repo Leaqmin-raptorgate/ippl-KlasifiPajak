@@ -15,6 +15,7 @@ import AiConsentNote from "@/components/app/AiConsentNote.vue";
 import WorkpaperNote from "@/components/app/WorkpaperNote.vue";
 import { ApiFailure, api } from "@/lib/api";
 import { CAPABILITIES } from "@/lib/capabilities";
+import { renderAssistantMarkdown } from "@/lib/renderMarkdown";
 import { useKuotaStore } from "@/stores/kuota";
 import { useSessionStore } from "@/stores/session";
 import type { AssistantAnswer } from "@/lib/wire";
@@ -196,12 +197,20 @@ function hapusPercakapan() {
 
                 <div v-if="giliran.jawaban" class="pesan pesan-asisten">
                   <p class="pesan-label">Asisten</p>
-                  <p class="pesan-isi">{{ giliran.jawaban.answer }}</p>
-                  <ul v-if="giliran.jawaban.citations.length" class="sitasi">
-                    <li v-for="sitasi in giliran.jawaban.citations" :key="sitasi">
-                      {{ sitasi }}
-                    </li>
-                  </ul>
+                  <div
+                    class="pesan-isi pesan-md"
+                    v-html="renderAssistantMarkdown(giliran.jawaban.answer)"
+                  />
+                  <details v-if="giliran.jawaban.citations.length" class="sitasi-lipat">
+                    <summary class="sitasi-ringkas">
+                      Sumber rujukan ({{ giliran.jawaban.citations.length }})
+                    </summary>
+                    <ul class="sitasi">
+                      <li v-for="sitasi in giliran.jawaban.citations" :key="sitasi">
+                        {{ sitasi }}
+                      </li>
+                    </ul>
+                  </details>
                   <p class="pesan-meta">
                     Sisa kuota jawaban: {{ giliran.jawaban.quota_remaining }}
                   </p>
@@ -343,6 +352,11 @@ function hapusPercakapan() {
     grid-template-columns: minmax(0, 1fr) 20rem;
     gap: var(--s-8);
   }
+
+  .samping {
+    position: sticky;
+    top: calc(var(--topbar-h) + var(--s-6));
+  }
 }
 
 .lede {
@@ -358,10 +372,10 @@ function hapusPercakapan() {
 }
 
 .sub {
-  font: var(--t-body);
+  font: var(--t-body-sm);
   color: var(--ink-2);
   max-width: 38rem;
-  margin-top: var(--s-2);
+  margin-top: var(--s-1);
 }
 
 .kuota {
@@ -407,11 +421,12 @@ function hapusPercakapan() {
   flex-direction: column;
   gap: var(--s-4);
   min-height: 10rem;
-  max-height: min(70vh, 40rem);
+  max-height: min(62vh, 34rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
   padding: var(--s-4);
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
   background: var(--canvas);
 }
@@ -472,20 +487,99 @@ function hapusPercakapan() {
   overflow-wrap: anywhere;
 }
 
+.pesan-md :deep(p + p),
+.pesan-md :deep(p + ul),
+.pesan-md :deep(p + ol),
+.pesan-md :deep(ul + p),
+.pesan-md :deep(ol + p) {
+  margin-top: var(--s-2);
+}
+
+.pesan-md :deep(ul),
+.pesan-md :deep(ol) {
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pesan-md :deep(code) {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--r-sm);
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+}
+
 .pesan-meta {
   font: var(--t-body-sm);
   color: var(--ink-3);
 }
 
-.sitasi {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
+.sitasi-lipat {
+  margin-top: var(--s-1);
   padding-top: var(--s-3);
   border-top: 1px solid var(--hairline);
-  font: var(--t-body-sm);
+}
+
+.sitasi-ringkas {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: var(--t-label-sm);
+  font-weight: 600;
   color: var(--ink-2);
-  line-height: 1.5;
+  list-style: none;
+  padding: var(--s-1) 0;
+}
+
+.sitasi-ringkas::-webkit-details-marker {
+  display: none;
+}
+
+.sitasi-ringkas::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--t-fast) var(--ease-out-soft);
+}
+
+.sitasi-lipat[open] > .sitasi-ringkas::before {
+  transform: rotate(45deg);
+}
+
+.sitasi-ringkas:hover {
+  color: var(--ink);
+}
+
+.sitasi-ringkas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.sitasi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding: 0;
+  list-style: none;
+}
+
+.sitasi li {
+  padding: 0.1875rem var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  border: 1px solid var(--hairline);
+  font: var(--t-caption);
+  color: var(--ink-2);
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 

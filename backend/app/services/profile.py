@@ -107,6 +107,13 @@ def update_profile(
             "ENTITY_TYPE_NOT_SUPPORTED",
             "KlasifiPajak v1 hanya mendukung wajib pajak orang_pribadi.",
         )
+    if (
+        payload.nib_status == "has_nib"
+        and (payload.nib_last_4 is None or payload.nib_last_4 == "")
+        and profile.nib_last_4 is not None
+        and _NIB.match(profile.nib_last_4)
+    ):
+        payload = payload.model_copy(update={"nib_last_4": profile.nib_last_4})
     if payload.nib_status == "has_nib" and payload.nib_last_4 is None:
         raise ApiError(
             422,

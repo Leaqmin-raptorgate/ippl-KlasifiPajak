@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
+from app.config.settings import midtrans_is_production
 from app.engine import Ruleset
 from app.models import QuotaCounter, User
 from app.security import iso_utc, new_id, now_utc
@@ -64,6 +65,7 @@ def subscription_status(user: User, has_pending_order: bool = False) -> dict:
         ),
         "valid_until_local": local,
         "available_plans": list(PLANS),
+        "payment_environment": ("production" if midtrans_is_production() else "sandbox"),
     }
 
 

@@ -11,7 +11,7 @@ Done on `main` (pre-freeze baseline `bf65f27`):
 
 - Tax engine at `backend/app/engine/`, pure Python, no framework, no model.
 - Ruleset as data at `backend/app/engine/ruleset/pp20_2026.json`.
-- **SRS v2.7 / API v1.3.3 / ERD r3** are the artefacts of record (SRS + ERD
+- **SRS v2.9 / SDD v2.2 / API v1.3.4 / ERD r3** are the artefacts of record (SRS + SDD + ERD
   outside the repo; API mirrored under `docs/api/`).
 - Bagian A aligned to the API contract (`/health`, `/ruleset`, `POST /snapshot`).
 - Authenticated Bagian B: register/login/logout/me, password reset, sessions,

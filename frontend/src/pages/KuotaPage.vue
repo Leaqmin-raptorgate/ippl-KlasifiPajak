@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Quotas and the monthly plan. Numbers come from the API, not a local cap. */
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppCard from "@/components/ui/AppCard.vue";
@@ -34,7 +34,9 @@ const berlakuSampai = computed(() => {
   const iso = kuota.status?.valid_until_local || kuota.status?.valid_until_utc;
   return iso ? tanggalPanjang(iso) : "";
 });
-const harga = computed(() => (kuota.status ? rupiah(rencana.value?.price_idr ?? 25_000) : "—"));
+const harga = computed(() =>
+  rencana.value?.price_idr != null ? rupiah(rencana.value.price_idr) : "—",
+);
 
 function statusLabel(status?: string): string {
   if (status === "active") return "Aktif";
@@ -56,31 +58,85 @@ const mengonfirmasi = ref(false);
 const belumTerkonfirmasi = ref(false);
 let tidakAktif = false;
 let pewaktu: ReturnType<typeof setTimeout> | null = null;
+let generasiUlang = 0;
 
 function hentikanUlang() {
+  generasiUlang += 1;
   if (pewaktu) clearTimeout(pewaktu);
   pewaktu = null;
   mengonfirmasi.value = false;
 }
 
-/** Paid, and no order is still waiting: a renewing user is `berbayar` before the webhook lands. */
-function sudahLunas(): boolean {
-  return kuota.berbayar && !kuota.orders.some((order) => order.status === "pending");
+/** Treat callback parameters only as an identity hint, never as payment proof. */
+const idPesanan = computed(() => {
+  const own = route.query.pesanan;
+  const provider = route.query.order_id;
+  const valid = (value: unknown): value is string =>
+    typeof value === "string" && /^[A-Za-z0-9._~-]{1,50}$/.test(value);
+  if ((own != null && !valid(own)) || (provider != null && !valid(provider))) return null;
+  if (own && provider && own !== provider) return null;
+  return valid(own) ? own : valid(provider) ? provider : null;
+});
+const pesananKembali = computed(() =>
+  idPesanan.value ? kuota.orders.find((order) => order.order_id === idPesanan.value) : undefined,
+);
+function masihBerlaku(order: { status: string; expires_at_utc?: string }): boolean {
+  return (
+    order.status === "pending" &&
+    !!order.expires_at_utc &&
+    Date.parse(order.expires_at_utc) > Date.now()
+  );
 }
+function statusTampil(order: { status: string; expires_at_utc?: string }): string {
+  if (
+    order.status === "pending" &&
+    order.expires_at_utc &&
+    Date.parse(order.expires_at_utc) <= Date.now()
+  )
+    return "Kedaluwarsa";
+  return statusPesanan(order.status);
+}
+const pesananLanjut = computed(() => {
+  const candidates =
+    route.name === "langganan-kembali"
+      ? pesananKembali.value
+        ? [pesananKembali.value]
+        : []
+      : kuota.orders;
+  return candidates.find((order) => masihBerlaku(order) && !!order.payment_url);
+});
 
-/** The webhook settles a moment after the buyer returns: re-read a few times. */
+/** Poll the selected order only; account access may come from an older order. */
 function jadwalkanUlang(sisa: number) {
-  if (tidakAktif || sudahLunas() || sisa <= 0) {
-    belumTerkonfirmasi.value = !tidakAktif && !sudahLunas();
+  const order = pesananKembali.value;
+  if (
+    tidakAktif ||
+    route.name !== "langganan-kembali" ||
+    !order ||
+    !masihBerlaku(order) ||
+    sisa <= 0
+  ) {
+    belumTerkonfirmasi.value = !tidakAktif && !!order && masihBerlaku(order) && sisa <= 0;
     hentikanUlang();
     return;
   }
   mengonfirmasi.value = true;
+  const generasi = generasiUlang;
   pewaktu = setTimeout(async () => {
     pewaktu = null;
     await kuota.muat(true);
-    jadwalkanUlang(sisa - 1);
+    if (generasi === generasiUlang && route.name === "langganan-kembali") jadwalkanUlang(sisa - 1);
   }, ULANG_JEDA_MS);
+}
+async function cekStatus() {
+  hentikanUlang();
+  belumTerkonfirmasi.value = false;
+  const generasi = generasiUlang;
+  await kuota.muat(true);
+  if (generasi === generasiUlang && route.name === "langganan-kembali") jadwalkanUlang(ULANG_MAKS);
+}
+function lanjutBayar(url: string) {
+  window.location.assign(url);
 }
 
 /** A page restored from the back/forward cache keeps the order guard set and may show old data. */
@@ -92,9 +148,25 @@ function saatDitampilkan(event: PageTransitionEvent) {
 
 onMounted(async () => {
   window.addEventListener("pageshow", saatDitampilkan);
+  const generasi = generasiUlang;
   await kuota.muat();
-  if (route.name === "langganan-kembali" && !tidakAktif) jadwalkanUlang(ULANG_MAKS);
+  if (generasi === generasiUlang && route.name === "langganan-kembali" && !tidakAktif) {
+    jadwalkanUlang(ULANG_MAKS);
+  }
 });
+
+watch(
+  () => route.fullPath,
+  async () => {
+    hentikanUlang();
+    belumTerkonfirmasi.value = false;
+    if (route.name === "langganan-kembali") {
+      const generasi = generasiUlang;
+      await kuota.muat(true);
+      if (generasi === generasiUlang) jadwalkanUlang(ULANG_MAKS);
+    }
+  },
+);
 
 onBeforeUnmount(() => {
   tidakAktif = true;
@@ -125,46 +197,6 @@ function gantiTema(nilai: string) {
       >
     </p>
 
-    <section class="meter-grid" aria-label="Pemakaian bulan ini">
-      <AppCard>
-        <div class="angka">
-          <p class="besar figure">{{ chat ? chat.used : "—" }}</p>
-          <p class="dari">dari {{ chat ? chat.limit : "—" }} jawaban asisten</p>
-        </div>
-        <AppMeter
-          v-if="chat"
-          class="meter"
-          :value="chat.used"
-          :max="chat.limit"
-          label="Jawaban asisten"
-          :caption="statusLabel(chat.status)"
-        >
-          Reset
-          {{ kuota.quotas ? tanggalPanjang(kuota.quotas.reset_timestamp_utc) : "belum dimuat" }} ({{
-            kuota.quotas?.timezone
-          }}).
-        </AppMeter>
-      </AppCard>
-
-      <AppCard>
-        <div class="angka">
-          <p class="besar figure">{{ ai ? ai.used : "—" }}</p>
-          <p class="dari">dari {{ ai ? ai.limit : "—" }} klasifikasi AI</p>
-        </div>
-        <AppMeter
-          v-if="ai"
-          class="meter"
-          :value="ai.used"
-          :max="ai.limit"
-          label="Klasifikasi AI"
-          :caption="statusLabel(ai.status)"
-        >
-          Habisnya kuota tidak menolak pencatatan transaksi. Baris tetap tersimpan dan menunggu
-          klarifikasi.
-        </AppMeter>
-      </AppCard>
-    </section>
-
     <section aria-labelledby="h-paket">
       <div class="sec-head">
         <div>
@@ -180,7 +212,18 @@ function gantiTema(nilai: string) {
       <div class="plans">
         <AppCard class="plan" :class="{ on: kuota.berbayar }">
           <div class="plan-top">
-            <h4 class="plan-nama">Akun {{ kuota.labelTier || "Gratis" }}</h4>
+            <h4 class="plan-nama">
+              Akun
+              {{
+                kuota.berbayar
+                  ? "Berbayar aktif"
+                  : kuota.status?.subscription_tier === "kedaluwarsa"
+                    ? "Berakhir"
+                    : kuota.status
+                      ? "Gratis"
+                      : "belum dimuat"
+              }}
+            </h4>
             <AppPill
               v-if="kuota.status"
               tone="accent"
@@ -190,38 +233,64 @@ function gantiTema(nilai: string) {
             />
           </div>
           <div class="plan-harga">
-            <template v-if="kuota.berbayar">
-              <p class="harga figure">{{ harga }}</p>
-              <p class="harga-cat">
-                Paket aktif · 30 hari
-                <template v-if="berlakuSampai"> · berlaku sampai {{ berlakuSampai }} </template>
-              </p>
-            </template>
-            <template v-else>
-              <p class="harga figure">Rp 0</p>
-              <p class="harga-cat">Tingkat gratis · pencatatan transaksi tanpa batas</p>
-            </template>
+            <p v-if="!kuota.berbayar" class="harga-label">Paket berbayar</p>
+            <p class="harga figure">{{ harga }} / 30 hari</p>
+            <p class="harga-cat">Paket berbayar mencakup unggah struk OCR dan ekspor PDF.</p>
+            <p v-if="kuota.berbayar && berlakuSampai" class="harga-cat">
+              Akses aktif sampai {{ berlakuSampai }}.
+            </p>
+            <p v-if="kuota.status?.payment_environment === 'sandbox'" class="harga-cat">
+              Mode uji. Pembayaran menggunakan simulator Midtrans.
+              <a
+                href="https://docs.midtrans.com/docs/testing-payment-on-sandbox"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Panduan simulator</a
+              >
+            </p>
+          </div>
+          <div
+            v-if="route.name === 'langganan-kembali'"
+            aria-label="Status pembayaran"
+            role="status"
+          >
+            <p v-if="!kuota.pesananDimuat">Memuat status pesanan…</p>
+            <p v-else-if="kuota.galatPesanan">Status pesanan belum dapat dimuat.</p>
+            <p v-else-if="pesananKembali">Status pembayaran: {{ statusTampil(pesananKembali) }}</p>
+            <p v-else>Pesanan belum dapat dicocokkan. Periksa riwayat pesanan di bawah.</p>
+            <p v-if="mengonfirmasi">Memeriksa status pembayaran…</p>
+            <p v-else-if="belumTerkonfirmasi">Status belum berubah. Periksa lagi nanti.</p>
+            <AppButton variant="outline" size="sm" @click="cekStatus">Cek status lagi</AppButton>
           </div>
           <p v-if="kuota.pesan || galat || kuota.bayarPesan" class="plan-tag" role="alert">
             {{ galat || kuota.bayarPesan || kuota.pesan }}
           </p>
-          <p v-if="mengonfirmasi" class="plan-tag" role="status">
-            Pembayaran sedang dikonfirmasi...
-          </p>
-          <p v-else-if="belumTerkonfirmasi" class="plan-tag" role="status">
-            Pembayaran belum terkonfirmasi. Muat ulang halaman dalam beberapa menit.
-          </p>
           <div v-if="CAPABILITIES.subscriptionPurchase" class="plan-cta">
-            <p v-if="kuota.berbayar && berlakuSampai" class="harga-cat">
-              Berlaku sampai {{ berlakuSampai }}
-            </p>
-            <AppButton variant="primary" block :disabled="kuota.memproses" @click="bayar">{{
-              kuota.memproses
-                ? "Membuat tautan bayar…"
-                : kuota.berbayar
-                  ? "Perpanjang 30 hari"
-                  : "Buat tautan bayar"
-            }}</AppButton>
+            <AppButton
+              v-if="pesananLanjut?.payment_url"
+              variant="primary"
+              block
+              @click="lanjutBayar(pesananLanjut.payment_url)"
+              >Lanjutkan pembayaran</AppButton
+            >
+            <AppButton
+              v-else
+              variant="primary"
+              block
+              :disabled="kuota.memproses || !rencana"
+              @click="bayar"
+              >{{
+                kuota.memproses
+                  ? "Membuat tautan bayar…"
+                  : pesananKembali &&
+                      (["fail", "expire"].includes(pesananKembali.status) ||
+                        statusTampil(pesananKembali) === "Kedaluwarsa")
+                    ? "Coba lagi"
+                    : kuota.berbayar
+                      ? "Perpanjang 30 hari"
+                      : `Pilih paket ${harga}`
+              }}</AppButton
+            >
           </div>
           <p v-else-if="!kuota.berbayar" class="plan-tag">
             Paket berbayar ({{ harga }} / 30 hari) sedang disiapkan dan akan segera tersedia.
@@ -241,7 +310,10 @@ function gantiTema(nilai: string) {
             <li v-for="order in kuota.orders" :key="order.order_id">
               <span class="fitur-label" :title="order.order_id">{{ order.order_id }}</span>
               <span class="fitur-nilai"
-                >{{ statusPesanan(order.status) }} · {{ rupiah(order.amount_idr) }}</span
+                >{{ statusTampil(order) }} · {{ rupiah(order.amount_idr)
+                }}<template v-if="order.created_at">
+                  · {{ tanggalPanjang(order.created_at) }}</template
+                ></span
               >
             </li>
           </ul>
@@ -250,6 +322,52 @@ function gantiTema(nilai: string) {
           </p>
         </AppCard>
       </div>
+    </section>
+
+    <section class="meter-grid" aria-label="Pemakaian bulan ini">
+      <AppCard>
+        <div class="angka">
+          <p class="besar figure">{{ chat ? chat.used : "—" }}</p>
+          <p class="dari">
+            terpakai dari {{ chat ? chat.limit : "—" }} jawaban asisten
+            <template v-if="chat"> · sisa {{ Math.max(0, chat.limit - chat.used) }} </template>
+          </p>
+        </div>
+        <AppMeter
+          v-if="chat"
+          class="meter"
+          :value="chat.used"
+          :max="chat.limit"
+          label="Jawaban asisten"
+          :caption="statusLabel(chat.status)"
+        >
+          Reset
+          {{ kuota.quotas ? tanggalPanjang(kuota.quotas.reset_timestamp_utc) : "belum dimuat" }} ({{
+            kuota.quotas?.timezone
+          }}).
+        </AppMeter>
+      </AppCard>
+
+      <AppCard>
+        <div class="angka">
+          <p class="besar figure">{{ ai ? ai.used : "—" }}</p>
+          <p class="dari">
+            terpakai dari {{ ai ? ai.limit : "—" }} klasifikasi AI
+            <template v-if="ai"> · sisa {{ Math.max(0, ai.limit - ai.used) }} </template>
+          </p>
+        </div>
+        <AppMeter
+          v-if="ai"
+          class="meter"
+          :value="ai.used"
+          :max="ai.limit"
+          label="Klasifikasi AI"
+          :caption="statusLabel(ai.status)"
+        >
+          Habisnya kuota tidak menolak pencatatan transaksi. Baris tetap tersimpan dan menunggu
+          klarifikasi.
+        </AppMeter>
+      </AppCard>
     </section>
 
     <AppCard title="Tampilan" subtitle="Disimpan di perangkat ini dan berlaku untuk semua halaman.">
@@ -263,10 +381,7 @@ function gantiTema(nilai: string) {
         </span>
         <div class="tema-teks">
           <p class="tema-judul">Tema</p>
-          <p class="tema-sub">
-            Mode gelap mengurangi cahaya saat dipakai pada malam hari. Kontras dan kebalikannya
-            mengikuti setelan sistem serta aplikasi.
-          </p>
+          <p class="tema-sub">Mode gelap mengurangi silau saat dipakai pada malam hari.</p>
         </div>
         <AppSegmented
           class="tema-seg"
@@ -403,6 +518,14 @@ function gantiTema(nilai: string) {
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.harga-label {
+  font: var(--t-label-sm);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .harga {
@@ -481,6 +604,7 @@ function gantiTema(nilai: string) {
 
 .plan-cta {
   margin-top: auto;
+  max-width: 22rem;
 }
 
 .plan-kaki {

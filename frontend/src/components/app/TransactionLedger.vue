@@ -2,10 +2,8 @@
 /**
  * Transaction ledger.
  *
- * One list, two readings. Below 1024px each row stacks: who, what, how much.
- * From 1024px the rows become aligned columns under a sticky header. Rendering
- * one DOM rather than two keeps the row order, the accessible name of each row,
- * and the keyboard order identical on every breakpoint.
+ * Transactions use compact cards on phones and aligned columns when the
+ * ledger has enough room. The row content and keyboard order stay the same.
  */
 import { computed } from "vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -105,11 +103,10 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 
 <style scoped>
 .ledger {
-  --cols: minmax(0, 1fr);
+  container-type: inline-size;
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
-  overflow: clip;
 }
 
 .head {
@@ -124,11 +121,11 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 .row {
   display: grid;
   grid-template-areas:
-    "date date"
+    "date go"
     "who who"
-    "amt cat"
-    "src go";
-  grid-template-columns: minmax(0, 1fr) auto;
+    "amt amt"
+    "cat src";
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   align-items: center;
   gap: var(--s-2) var(--s-3);
   width: 100%;
@@ -148,6 +145,10 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 
 .row:active {
   background: var(--surface-sunken);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
 }
 
 .c {
@@ -206,6 +207,8 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 }
 
 .npwp {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font: var(--t-caption);
   color: var(--ink-3);
   letter-spacing: 0.01em;
@@ -213,20 +216,19 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 
 .amt {
   grid-area: amt;
-  font-size: var(--t-figure-sm);
+  font: var(--t-figure-sm);
   letter-spacing: -0.015em;
-  text-align: right;
   color: var(--ink);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cat {
   grid-area: cat;
-  justify-self: end;
 }
 
 .src {
   grid-area: src;
+  justify-self: end;
 }
 
 .menunggu-tag {
@@ -257,8 +259,30 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
   box-shadow: inset 3px 0 0 var(--cat-ask-ink);
 }
 
-/* ---- Tablet: two columns still, but with the date back in the row ---------- */
-@media (min-width: 640px) {
+@container (max-width: 35rem) {
+  .rows {
+    gap: var(--s-3);
+  }
+
+  .rows .row {
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .rows .row:hover {
+    background: var(--surface-raised);
+  }
+}
+
+@media (max-width: 600px) {
+  .ledger:has(.row) {
+    border: 0;
+    background: transparent;
+  }
+}
+
+@container (min-width: 35.001rem) {
   .row {
     grid-template-areas:
       "date who amt"
@@ -281,7 +305,7 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 
   .amt {
     align-self: start;
-    font-size: var(--t-figure-sm);
+    text-align: right;
   }
 
   .cat {
@@ -300,13 +324,14 @@ const anyPending = computed(() => props.rows.some((r) => r.classification?.requi
 }
 
 /* ---- Desktop: the ledger proper ------------------------------------------- */
-@media (min-width: 1024px) {
+@container (min-width: 46rem) {
   .head {
     display: grid;
     grid-template-columns: 5.5rem minmax(0, 1fr) 9rem 10.5rem 6.5rem 1.5rem;
     gap: var(--s-4);
     padding: var(--s-3) var(--s-5);
     background: var(--surface-sunken);
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: 1px solid var(--hairline);
     font: var(--t-caption);
     font-weight: 600;

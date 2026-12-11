@@ -122,6 +122,14 @@ const panduan = (Object.keys(KATEGORI_LABEL) as Kategori[]).map((k) => ({
 }));
 
 const nominalAngka = computed(() => parseRupiah(nominal.value));
+const wajibBelumLengkap = computed(() => {
+  const kurang: string[] = [];
+  if (!tanggalTransaksi.value) kurang.push("tanggal transaksi");
+  if (!klien.value.trim()) kurang.push("nama klien atau lawan transaksi");
+  if (!keterangan.value.trim()) kurang.push("deskripsi layanan atau barang");
+  if (nominalAngka.value === null || nominalAngka.value <= 0) kurang.push("nominal bruto");
+  return kurang;
+});
 const dipotongAngka = computed(() =>
   dipotong.value.trim() === "" ? 0 : parseRupiah(dipotong.value),
 );
@@ -154,7 +162,12 @@ const galatPajak = computed(() => {
 });
 
 const galatFaktur = computed(() => galatServer.invoice_no || "");
-const galatDeskripsi = computed(() => galatServer.description || "");
+const galatDeskripsi = computed(() => {
+  if (galatServer.description) return galatServer.description;
+  return keterangan.value.trim() || !sudahCobaSimpan.value
+    ? ""
+    : "Deskripsi layanan atau barang wajib diisi.";
+});
 const galatKanal = computed(() => galatServer.source_channel || "");
 
 function hariIni(): string {
@@ -245,10 +258,11 @@ async function unggah() {
     const hasil = await store.unggahStruk(berkas.value);
     imageId.value = hasil.image_id;
     const calon = hasil.candidate_fields;
-    if (calon.amount_idr) nominal.value = String(calon.amount_idr);
-    if (calon.tx_date) tanggalTransaksi.value = calon.tx_date;
-    if (calon.client_name) klien.value = calon.client_name;
-    if (calon.invoice_no) faktur.value = calon.invoice_no;
+    nominal.value = calon.amount_idr ? String(calon.amount_idr) : "";
+    tanggalTransaksi.value = calon.tx_date || hariIni();
+    klien.value = calon.client_name ?? "";
+    faktur.value = calon.invoice_no ?? "";
+    keterangan.value = calon.description ?? "";
   } catch (error) {
     imageId.value = "";
     if (error instanceof ApiFailure && error.code === "PAID_SUBSCRIPTION_REQUIRED") {
@@ -287,7 +301,8 @@ async function simpan() {
   bersihkanGalatServer();
   const nilai = nominalAngka.value;
   const pajak = dipotongAngka.value;
-  if (!tanggalTransaksi.value || klien.value.trim() === "") return;
+  if (!tanggalTransaksi.value || klien.value.trim() === "" || keterangan.value.trim() === "")
+    return;
   if (nilai === null || nilai <= 0 || pajak === null) return;
   if (profil.belumAda || (profil.profile && !profil.profile.nib_status)) return;
   sibuk.value = true;
@@ -370,17 +385,26 @@ async function simpan() {
       Transaksi tersimpan.
       <RouterLink :to="`/transaksi/${tersimpanId}`">Lihat detail transaksi</RouterLink>
     </div>
-    <div v-if="CAPABILITIES.ocrUpload" class="aksi">
-      <AppButton
-        :variant="modeInput === 'manual' ? 'primary' : 'outline'"
-        @click="modeInput = 'manual'"
-        >Isi manual</AppButton
-      >
-      <AppButton :variant="modeInput === 'foto' ? 'primary' : 'outline'" @click="modeInput = 'foto'"
-        >Baca dari foto</AppButton
-      >
+    <div v-if="CAPABILITIES.ocrUpload" class="mode-bar">
+      <div class="mode-btns">
+        <AppButton
+          :variant="modeInput === 'manual' ? 'primary' : 'outline'"
+          :aria-pressed="modeInput === 'manual'"
+          size="sm"
+          @click="modeInput = 'manual'"
+          >Isi manual</AppButton
+        >
+        <AppButton
+          :variant="modeInput === 'foto' ? 'primary' : 'outline'"
+          :aria-pressed="modeInput === 'foto'"
+          size="sm"
+          @click="modeInput = 'foto'"
+          >Baca dari foto</AppButton
+        >
+      </div>
+      <p class="mode-note">Isian tetap ada saat Anda berganti cara input.</p>
     </div>
-    <div v-if="modeInput === 'foto'" class="peringatan-profil">
+    <div v-if="modeInput === 'foto'" class="panel-foto">
       <p>
         Foto JPEG atau PNG, maksimal 8 MB. Fitur ini memerlukan paket berbayar dan persetujuan AI.
       </p>
@@ -391,7 +415,12 @@ async function simpan() {
       <AppButton v-else variant="outline" :disabled="membaca" @click="pilihBukti">{{
         membaca ? "Membaca struk…" : "Pilih foto"
       }}</AppButton>
-      <p v-if="imageId" role="status">Periksa hasil sebelum menyimpan. Semua kolom dapat diubah.</p>
+      <div v-if="imageId" role="status">
+        <p>Periksa hasil sebelum menyimpan, termasuk tanggal. Semua kolom dapat diubah.</p>
+        <p v-if="wajibBelumLengkap.length">
+          Masih perlu diisi atau diperbaiki: {{ wajibBelumLengkap.join(", ") }}.
+        </p>
+      </div>
       <p v-if="galatSimpan" role="alert">{{ galatSimpan }}</p>
     </div>
 
@@ -406,7 +435,7 @@ async function simpan() {
         <div class="fields">
           <AppField
             label="Tanggal transaksi"
-            class="wajib"
+            required
             for-id="tanggal"
             :error="galatTanggal"
             field="tx_date"
@@ -422,7 +451,7 @@ async function simpan() {
 
           <AppField
             label="Nama klien atau lawan transaksi"
-            class="wajib"
+            required
             for-id="klien"
             :error="galatKlien"
             field="client_name"
@@ -439,6 +468,7 @@ async function simpan() {
 
           <AppField
             label="Deskripsi layanan atau barang"
+            required
             for-id="deskripsi"
             hint="Tulis yang dibaca klasifikasi: barang atau jasa apa, berapa banyak, dan untuk siapa."
             :error="galatDeskripsi"
@@ -449,6 +479,8 @@ async function simpan() {
               v-model="keterangan"
               class="ta"
               rows="3"
+              required
+              :aria-invalid="galatDeskripsi ? 'true' : undefined"
               placeholder="mis. Penjualan 100 pcs merchandise custom"
             />
           </AppField>
@@ -456,7 +488,7 @@ async function simpan() {
           <div class="pair">
             <AppField
               label="Nominal bruto (omzet tercatat)"
-              class="wajib"
+              required
               for-id="nominal"
               hint="Bruto sebelum dipotong lawan transaksi."
               :error="galatNominal"
@@ -549,34 +581,40 @@ async function simpan() {
       </AppCard>
 
       <aside class="aside">
-        <AppCard
-          title="Empat kategori"
-          subtitle="Klasifikasi memilih satu, tidak ada kategori kelima."
-        >
-          <ol class="panduan">
-            <li v-for="p in panduan" :key="p.key">
-              <AppPill size="sm" :label="p.label" :tone="p.tone" />
-              <p>{{ p.teks }}</p>
-            </li>
-          </ol>
-          <p class="kunci">
-            Batas bebas {{ rupiah(PUBLIC_RULESET.bebasUsaha) }} per {{ PUBLIC_RULESET.nama }} hanya
-            berlaku pada omzet usaha. Pekerjaan bebas tidak memakainya, jadi sisa batas bukan sisa
-            seluruh penghasilan.
-          </p>
+        <AppCard inset>
+          <details class="ref-lipat">
+            <summary class="ref-ringkas">Panduan empat kategori pajak</summary>
+            <div class="ref-isi">
+              <p class="ref-sub">Klasifikasi memilih satu, tidak ada kategori kelima.</p>
+              <ol class="panduan">
+                <li v-for="p in panduan" :key="p.key">
+                  <AppPill size="sm" :label="p.label" :tone="p.tone" />
+                  <p>{{ p.teks }}</p>
+                </li>
+              </ol>
+              <p class="kunci">
+                Batas bebas {{ rupiah(PUBLIC_RULESET.bebasUsaha) }} per {{ PUBLIC_RULESET.nama }}
+                hanya berlaku pada omzet usaha. Pekerjaan bebas tidak memakainya, jadi sisa batas
+                bukan sisa seluruh penghasilan.
+              </p>
+            </div>
+          </details>
         </AppCard>
 
-        <AppCard
-          title="Asal kategori"
-          subtitle="Sumbernya selalu ditampilkan berdampingan dengan kategorinya."
-        >
-          <div class="tag-row">
-            <SourceTag v-for="s in sumberOpsi" :key="s" :sumber="s" />
-          </div>
-          <p class="kunci">
-            Kalau keterangan belum cukup untuk dipastikan, barisnya menunggu jawaban Anda dan
-            ditandai perlu klarifikasi.
-          </p>
+        <AppCard inset>
+          <details class="ref-lipat">
+            <summary class="ref-ringkas">Arti asal kategori</summary>
+            <div class="ref-isi">
+              <p class="ref-sub">Sumbernya selalu ditampilkan berdampingan dengan kategorinya.</p>
+              <div class="tag-row">
+                <SourceTag v-for="s in sumberOpsi" :key="s" :sumber="s" />
+              </div>
+              <p class="kunci">
+                Kalau keterangan belum cukup untuk dipastikan, barisnya menunggu jawaban Anda dan
+                ditandai perlu klarifikasi.
+              </p>
+            </div>
+          </details>
         </AppCard>
 
         <WorkpaperNote />
@@ -614,8 +652,26 @@ async function simpan() {
   margin-top: var(--s-2);
 }
 
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.mode-btns {
+  display: inline-flex;
+  gap: var(--s-2);
+}
+
+.mode-note {
+  font: var(--t-body-sm);
+  color: var(--ink-3);
+}
+
 .grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-6);
 }
 
@@ -635,6 +691,7 @@ async function simpan() {
 
 .pair {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
 }
 
@@ -642,12 +699,6 @@ async function simpan() {
   .pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.wajib :deep(label)::after {
-  content: " *";
-  color: var(--cat-ask-ink);
-  font-weight: 700;
 }
 
 /* Same shell as AppInput, so a textarea does not read as a different control. */
@@ -766,6 +817,73 @@ async function simpan() {
   gap: var(--s-4);
 }
 
+.ref-lipat {
+  display: flex;
+  flex-direction: column;
+}
+
+.ref-ringkas {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: var(--t-label);
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+}
+
+.ref-ringkas::-webkit-details-marker {
+  display: none;
+}
+
+.ref-ringkas::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 1.75px solid var(--ink-2);
+  border-bottom: 1.75px solid var(--ink-2);
+  transform: rotate(-45deg);
+  transition: transform var(--t-fast) var(--ease-out-soft);
+}
+
+.ref-lipat[open] > .ref-ringkas::before {
+  transform: rotate(45deg);
+}
+
+.ref-ringkas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.ref-isi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.ref-sub {
+  font: var(--t-body-sm);
+  color: var(--ink-2);
+}
+
+.panel-foto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  color: var(--ink-2);
+  font: var(--t-body-sm);
+}
+
 .panduan {
   display: flex;
   flex-direction: column;
@@ -796,14 +914,15 @@ async function simpan() {
 
 .peringatan-profil {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s-3);
   margin-top: var(--s-4);
   padding: var(--s-4);
   border-radius: var(--r-md);
-  background: var(--cat-ask-bg);
-  border: 1px solid var(--cat-ask-line);
-  color: var(--cat-ask-ink);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  color: var(--warn-ink);
 }
 
 .peringatan-isi {

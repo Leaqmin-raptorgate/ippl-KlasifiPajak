@@ -15,8 +15,9 @@ Not a filed return. Not authorized DJP software.
 
 | Artefact | Version                                 | Where                                                                                                                                       |
 | -------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| SRS      | **v2.7**                                | Outside this repository (`SPEC/`); course SRS is never pushed here                                                                          |
-| API      | **v1.3.3**                              | Mirrored at [`docs/api/KlasifiPajak_API_Specification.md`](docs/api/KlasifiPajak_API_Specification.md)                                      |
+| SRS      | **v2.9**                                | Outside this repository (`SPEC/`); course SRS is never pushed here                                                                          |
+| SDD      | **v2.2**                                | Outside this repository (`SPEC/`); illustrated PlantUML SDD                                                                                 |
+| API      | **v1.3.4**                              | Mirrored at [`docs/api/KlasifiPajak_API_Specification.md`](docs/api/KlasifiPajak_API_Specification.md)                                      |
 | ERD      | **r3** (D-11 `month_snapshots.version`) | Outside this repository (`SPEC/`); r3 was `76fcdbc4af30`; later revisions are proposed r4 changes; run `alembic heads` for the current head |
 
 Prior API text in this repo was v1.2.2; treat the mirror above as normative.
@@ -49,7 +50,7 @@ npm ci   # ALWAYS npm ci, never npm install (lockfile-locked)
 | `AI_*`                 | OpenAI-compatible client settings for receipt OCR, fallback classification, and assistant Q&A. Empty = fail closed to rules.   |
 | `MIDTRANS_*`           | Midtrans Snap server, signature, and client keys plus production flag for subscription checkout and notification verification. |
 
-The model ids stay in `AI_MODEL_CLASSIFIER`, `AI_MODEL_OCR`, and `AI_MODEL_ASSISTANT`. They are not fixed in source. On `main` at `bf65f27c7f25794812bf9babf0d86d1f2257fa14`, classifier fallback, receipt OCR, and the assistant each passed through the configurable 9router gateway with model id `xai/grok-4.7` ([issue #29 re-verification](https://github.com/Leaqmin-raptorgate/ippl-KlasifiPajak/issues/29#issuecomment-7056219036)). SMTP password-reset case 8 on that issue was not run.
+The model ids stay in `AI_MODEL_CLASSIFIER`, `AI_MODEL_OCR`, and `AI_MODEL_ASSISTANT`. They are not fixed in source. On `main` at `bf65f27c7f25794812bf9babf0d86d1f2257fa14`, classifier fallback, receipt OCR, and the assistant each passed through the configurable 9router gateway with model id `xai/grok-4.7` ([issue #29 re-verification](https://github.com/Leaqmin-raptorgate/ippl-KlasifiPajak/issues/29#issuecomment-7056219036)); live CasaOS E2E checks on 2026-12-11 also exercised `cx/gpt-6-luna[1m]` across OCR, classifier fallback, and assistant Q&A. SMTP password-reset case 8 on that issue remains pending live inbox verification.
 
 Set `FRONTEND_BASE_URL` to the public frontend URL for account links and Snap
 return URLs. New signups verify their address before password sign-in. An
@@ -203,7 +204,7 @@ The workflow does not publish or deploy anything.
 - `backend/alembic/` — migrations (r3 was `76fcdbc4af30`; later revisions are proposed r4 changes; run `alembic heads` for the current head)
 - `backend/tests/` — engine tests, API tests, and `TC-GOLDEN-*`
 - `frontend/` — Vue 3 + Vite
-- `docs/api/`: API specification mirror (v1.3.3)
+- `docs/api/`: API specification mirror (v1.3.4)
 - `docs/agile/` — backlog, roadmap, open decisions
 
 Layering rules: [backend/README.md](backend/README.md).
@@ -217,7 +218,7 @@ Layering rules: [backend/README.md](backend/README.md).
 - [docs/agile/backlog.md](docs/agile/backlog.md) — sprint / M50 status
 - [docs/agile/roadmap.md](docs/agile/roadmap.md) — sequence, risks, open decisions
 - [docs/agile/open-decisions.md](docs/agile/open-decisions.md) — OD-* and D-01…D-18
-- [docs/api/KlasifiPajak_API_Specification.md](docs/api/KlasifiPajak_API_Specification.md): API contract **v1.3.3**
+- [docs/api/KlasifiPajak_API_Specification.md](docs/api/KlasifiPajak_API_Specification.md): API contract **v1.3.4**
 
 The course SRS stays outside this repository and is never pushed. The SRS of
-record is **v2.7**; API v1.3.3 includes draft SRS v2.8 changes pending integration into the course SRS. The ERD of record is r3.
+record is **v2.9** (aligned with **SDD v2.2** and **API v1.3.4**). The ERD of record is r3.

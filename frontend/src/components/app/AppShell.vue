@@ -1,11 +1,5 @@
 <script setup lang="ts">
-/**
- * Route shell.
- *
- * Marketing and sign-in render bare. Everything else sits in one conventional
- * page: a site header, a centred content column with the page title as its h1,
- * and a site footer. No rail, sidebar, tab bar or bottom sheet.
- */
+/** Public routes render on their own. Workspace routes share navigation and a content column. */
 import { computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { useKuotaStore } from "@/stores/kuota";
@@ -29,28 +23,30 @@ onMounted(async () => {
 </script>
 
 <template>
-  <RouterView v-if="bare" v-slot="{ Component }">
-    <Transition name="page" mode="out-in">
-      <component :is="Component" :key="route.path" />
-    </Transition>
+  <RouterView v-if="bare" v-slot="{ Component, route: slotRoute }">
+    <div :key="slotRoute.path" class="route-stage">
+      <component :is="Component" />
+    </div>
   </RouterView>
 
   <div v-else class="shell">
     <a class="skip" href="#konten">Lewati ke konten utama</a>
     <AppSiteHeader />
 
-    <main id="konten" class="main" tabindex="-1">
-      <div class="column">
-        <h1 class="page-title">{{ judul }}</h1>
-        <RouterView v-slot="{ Component }">
-          <Transition name="page" mode="out-in">
-            <component :is="Component" :key="route.path" />
-          </Transition>
-        </RouterView>
-      </div>
-    </main>
+    <div class="workspace">
+      <main id="konten" class="main" tabindex="-1">
+        <div class="column">
+          <h1 class="page-title">{{ judul }}</h1>
+          <RouterView v-slot="{ Component, route: slotRoute }">
+            <div :key="slotRoute.path" class="route-stage">
+              <component :is="Component" />
+            </div>
+          </RouterView>
+        </div>
+      </main>
 
-    <AppSiteFooter />
+      <AppSiteFooter />
+    </div>
   </div>
 </template>
 
@@ -62,8 +58,15 @@ onMounted(async () => {
   background: var(--canvas);
 }
 
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .skip {
-  position: absolute;
+  position: fixed;
   left: var(--s-4);
   top: var(--s-2);
   z-index: 60;
@@ -85,7 +88,8 @@ onMounted(async () => {
   width: 100%;
   max-width: var(--canvas-max);
   margin-inline: auto;
-  padding: var(--s-6) var(--gutter) var(--s-12);
+  padding: var(--s-6) max(var(--gutter), env(safe-area-inset-right)) var(--s-12)
+    max(var(--gutter), env(safe-area-inset-left));
 }
 
 .main:focus {
@@ -109,12 +113,23 @@ onMounted(async () => {
 
 .page-title {
   font: var(--t-title-1);
+  letter-spacing: var(--track-title-1);
   color: var(--ink);
 }
 
 @media (min-width: 880px) {
   .main {
     padding: var(--s-8) var(--s-6) var(--s-16);
+  }
+}
+
+@media (min-width: 1120px) {
+  .workspace {
+    margin-inline-start: var(--sidebar-w);
+  }
+
+  .main {
+    padding-inline: var(--s-8);
   }
 }
 </style>

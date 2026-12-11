@@ -101,6 +101,34 @@ describe("AppSiteHeader mobile menu", () => {
     expect(akun.attributes("aria-expanded")).toBe("false");
   });
 
+  it("provides the same icon-led destinations in the workspace sidebar and mobile menu", async () => {
+    const sidebar = wrapper.get("nav.nav[aria-label='Navigasi ruang kerja']");
+    const menu = wrapper.get("#menu-utama");
+    const desktopLinks = sidebar.findAll("a");
+    const mobileLinks = menu.findAll("a");
+
+    expect(desktopLinks.length).toBeGreaterThan(0);
+    expect(desktopLinks.map((link) => link.attributes("href"))).toEqual(
+      mobileLinks.map((link) => link.attributes("href")),
+    );
+    expect(desktopLinks.every((link) => link.find("svg").exists())).toBe(true);
+    expect(mobileLinks.every((link) => link.find("svg").exists())).toBe(true);
+
+    await wrapper.get("button.menu-btn").trigger("click");
+    expect(menu.get("[aria-current='page']").text()).toBe("Pajak");
+  });
+
+  it("returns focus to the account control when switching themes", async () => {
+    const account = wrapper.get("button.avatar");
+    await account.trigger("click");
+    const theme = wrapper.get("#menu-akun button.item");
+    (theme.element as HTMLButtonElement).focus();
+    await theme.trigger("click");
+
+    expect(account.attributes("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(account.element);
+  });
+
   it("marks the current destination in the header navigation", () => {
     const current = wrapper.findAll("nav.nav a[aria-current='page']");
     expect(current).toHaveLength(1);

@@ -100,6 +100,7 @@ export interface Transaction {
   category: Kategori;
   source: Sumber;
   description: string;
+  receipt_image_id?: string | null;
   /** Always sent. `requires_clarification` is the "not classified yet" signal, not `confidence`. */
   classification: Classification;
 }
@@ -284,6 +285,7 @@ export interface SubscriptionStatus {
   paid_flag: boolean;
   valid_until_utc: string | null;
   valid_until_local: string | null;
+  payment_environment?: "sandbox" | "production";
   available_plans: { plan_id: string; duration_days?: number; price_idr?: number }[];
 }
 

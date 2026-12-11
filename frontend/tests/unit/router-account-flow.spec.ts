@@ -30,4 +30,15 @@ describe("account setup routing", () => {
     await router.push("/dasbor");
     expect(router.currentRoute.value.path).toBe("/pemeriksaan-akun");
   });
+  it("preserves the checkout destination when the session has expired", async () => {
+    const session = useSessionStore();
+    session.siap = true;
+    session.sesiBerakhir = true;
+    const checkout = "/langganan/kembali?pesanan=ord_1";
+
+    await router.push(checkout);
+
+    expect(router.currentRoute.value.path).toBe("/masuk");
+    expect(router.currentRoute.value.query).toEqual({ sesi: "berakhir", lanjut: checkout });
+  });
 });

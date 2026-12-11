@@ -112,7 +112,9 @@ router.beforeEach(async (to) => {
     if (to.meta.bare) return true;
     return {
       name: "masuk",
-      query: session.sesiBerakhir ? { sesi: "berakhir" } : { lanjut: to.fullPath },
+      query: session.sesiBerakhir
+        ? { sesi: "berakhir", lanjut: to.fullPath }
+        : { lanjut: to.fullPath },
     };
   }
   if (to.name === "langganan-kembali") return true;

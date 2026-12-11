@@ -24,6 +24,7 @@ const QUOTAS = {
 const STATUS = {
   subscription_tier: "gratis",
   paid_flag: false,
+  payment_environment: "sandbox",
   valid_until_utc: null,
   valid_until_local: null,
   available_plans: [{ plan_id: "monthly_25k", duration_days: 30, price_idr: 25000 }],
@@ -33,6 +34,7 @@ const PENDING = {
   plan_id: "monthly_25k",
   amount_idr: 25000,
   status: "pending",
+  expires_at_utc: "2099-12-31T00:00:00Z",
   payment_url: "https://gateway.example.com/pay/ord_1",
 };
 
@@ -100,6 +102,17 @@ describe("KuotaPage subscription purchase", () => {
     expect(assign).toHaveBeenCalledWith(PENDING.payment_url);
   });
 
+  it("shows benefits and identifies sandbox pricing from the server", async () => {
+    const sandbox = await pasang();
+    expect(sandbox.get(".plan-harga").text()).toContain("Rp 25.000 / 30 hari");
+    expect(sandbox.get(".plan-harga").text()).toContain("unggah struk OCR dan ekspor PDF");
+    expect(sandbox.get(".plan-harga").text()).toContain("Mode uji");
+
+    status = { ...STATUS, payment_environment: "production" };
+    const production = await pasang();
+    expect(production.get(".plan-harga").text()).not.toContain("Mode uji");
+  });
+
   it("reads quotas, status and orders once when the page and the shell both load", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
@@ -130,8 +143,9 @@ describe("KuotaPage subscription purchase", () => {
     expect(wrapper.find("[role=alert]").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Belum ada data.");
     expect(wrapper.text()).not.toContain("Kuota belum tersedia.");
-    expect(wrapper.get(".plan-harga .harga").text()).toBe("Rp 0");
-    expect(wrapper.text()).toContain("Akun Gratis");
+    expect(wrapper.get(".plan-harga .harga").text()).toBe("— / 30 hari");
+    expect(wrapper.get(".plan-cta button").attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).toContain("Akun belum dimuat");
   });
 
   it("shows the 503 message inline and does not redirect", async () => {
@@ -258,18 +272,123 @@ describe("KuotaPage subscription purchase", () => {
     expect(wrapper.text()).toContain("Status dibaca ulang");
   });
 
-  it("polls the status on the return route until the tier is berbayar", async () => {
+  it("shows a failed renewal independently of existing paid access and ignores the provider status query", async () => {
     vi.useFakeTimers();
-    const wrapper = await pasang("/langganan/kembali");
+    status = {
+      ...STATUS,
+      subscription_tier: "berbayar",
+      paid_flag: true,
+      valid_until_utc: "2026-12-12T00:00:00Z",
+    };
+    orders = [
+      { ...PENDING, order_id: "ord_renewal", status: "fail", payment_url: undefined },
+      { ...PENDING, order_id: "ord_old", status: "settlement", payment_url: undefined },
+    ];
+    const wrapper = await pasang(
+      "/langganan/kembali?pesanan=ord_renewal&order_id=ord_renewal&transaction_status=settlement",
+    );
+    const result = wrapper.get('[aria-label="Status pembayaran"]');
+    expect(result.text()).toContain("Gagal");
+    expect(result.text()).not.toContain("Lunas");
+    expect(wrapper.text()).toContain("12 Desember 2026");
+    const reads = apiMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(apiMock.mock.calls).toHaveLength(reads);
+  });
+
+  it.each([
+    "/langganan/kembali",
+    "/langganan/kembali?order_id=ord_other_account",
+    "/langganan/kembali?pesanan=ord_1&order_id=ord_other_account",
+    "/langganan/kembali?order_id=ord_1&order_id=ord_1",
+  ])("keeps a missing, foreign, or conflicting return neutral (%s)", async (path) => {
+    vi.useFakeTimers();
+    orders = [{ ...PENDING, status: "settlement", payment_url: undefined }];
+    const wrapper = await pasang(path);
+    const result = wrapper.get('[aria-label="Status pembayaran"]');
+    expect(result.text()).not.toMatch(/Lunas|Gagal|Kedaluwarsa/);
+    const reads = apiMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(apiMock.mock.calls).toHaveLength(reads);
+  });
+
+  it("recovers from an order read failure using the manual recheck", async () => {
+    orders = [{ ...PENDING, status: "settlement", payment_url: undefined }];
+    apiMock.mockImplementation((path: string, init?: RequestInit) =>
+      path === "/subscriptions/orders"
+        ? Promise.reject(new Error("unavailable"))
+        : route(path, init),
+    );
+    const wrapper = await pasang("/langganan/kembali?pesanan=ord_1&transaction_status=deny");
+    const result = wrapper.get('[aria-label="Status pembayaran"]');
+    expect(result.text()).toContain("Status pesanan belum dapat dimuat");
+
+    apiMock.mockImplementation(route);
+    await result.get("button").trigger("click");
+    await flushPromises();
+    expect(result.text()).toContain("Status pembayaran: Lunas");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("resumes the selected order and offers a retry once it expires", async () => {
+    vi.useFakeTimers();
+    const otherOrder = {
+      ...PENDING,
+      order_id: "ord_2",
+      payment_url: "https://gateway.example.com/pay/ord_2",
+    };
+    orders = [otherOrder, PENDING];
+    const wrapper = await pasang("/langganan/kembali?pesanan=ord_1");
+    const button = () => wrapper.get(".plan-cta button");
+    expect(button().text()).toBe("Lanjutkan pembayaran");
+    await button().trigger("click");
+    expect(assign).toHaveBeenCalledExactlyOnceWith(PENDING.payment_url);
+    expect(posts()).toHaveLength(0);
+
+    orders = [otherOrder, { ...PENDING, expires_at_utc: "2000-01-01T00:00:00Z" }];
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(wrapper.get('[aria-label="Status pembayaran"]').text()).toContain("Kedaluwarsa");
+    expect(button().text()).toBe("Coba lagi");
+  });
+
+  it("keeps the new order result when an old poll finishes after navigation", async () => {
+    vi.useFakeTimers();
+    orders = [PENDING];
+    const wrapper = await pasang("/langganan/kembali?pesanan=ord_1");
+    let releaseOldRead: (value: unknown) => void = () => {};
+    apiMock.mockImplementationOnce(route);
+    apiMock.mockImplementationOnce(route);
+    apiMock.mockImplementationOnce(() => new Promise((resolve) => (releaseOldRead = resolve)));
+    await vi.advanceTimersByTimeAsync(3000);
+
+    orders = [{ ...PENDING, order_id: "ord_2", status: "fail" }];
+    await wrapper.vm.$router.push("/langganan/kembali?pesanan=ord_2");
+    await flushPromises();
+    releaseOldRead({ items: [PENDING] });
+    await flushPromises();
+
+    const reads = apiMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(wrapper.get('[aria-label="Status pembayaran"]').text()).toContain(
+      "Status pembayaran: Gagal",
+    );
+    expect(apiMock.mock.calls).toHaveLength(reads);
+  });
+
+  it("polls a matched order until that order settles", async () => {
+    vi.useFakeTimers();
+    orders = [PENDING];
+    const wrapper = await pasang("/langganan/kembali?order_id=ord_1");
     const statusCalls = () =>
       apiMock.mock.calls.filter(([path]) => path === "/subscriptions/status").length;
     expect(statusCalls()).toBe(1);
-    expect(wrapper.text()).toContain("Pembayaran sedang dikonfirmasi...");
+    expect(wrapper.text()).toContain("Memeriksa status pembayaran…");
 
     await vi.advanceTimersByTimeAsync(3000);
     await flushPromises();
     expect(statusCalls()).toBe(2);
 
+    orders = [{ ...PENDING, status: "settlement", payment_url: undefined }];
     status = {
       ...STATUS,
       subscription_tier: "berbayar",
@@ -279,7 +398,7 @@ describe("KuotaPage subscription purchase", () => {
     await vi.advanceTimersByTimeAsync(3000);
     await flushPromises();
     expect(statusCalls()).toBe(3);
-    expect(wrapper.text()).not.toContain("Pembayaran sedang dikonfirmasi");
+    expect(wrapper.text()).not.toContain("Memeriksa status pembayaran");
 
     await vi.advanceTimersByTimeAsync(20000);
     expect(statusCalls()).toBe(3);
@@ -287,7 +406,8 @@ describe("KuotaPage subscription purchase", () => {
 
   it("stops after four re-reads when payment never arrives", async () => {
     vi.useFakeTimers();
-    await pasang("/langganan/kembali");
+    orders = [PENDING];
+    await pasang("/langganan/kembali?order_id=ord_1");
     await vi.advanceTimersByTimeAsync(30000);
     await flushPromises();
     const n = apiMock.mock.calls.filter(([path]) => path === "/subscriptions/status").length;
@@ -296,7 +416,8 @@ describe("KuotaPage subscription purchase", () => {
 
   it("clears the timers on unmount", async () => {
     vi.useFakeTimers();
-    const wrapper = await pasang("/langganan/kembali");
+    orders = [PENDING];
+    const wrapper = await pasang("/langganan/kembali?order_id=ord_1");
     wrapper.unmount();
     await vi.advanceTimersByTimeAsync(30000);
     const n = apiMock.mock.calls.filter(([path]) => path === "/subscriptions/status").length;
@@ -309,13 +430,13 @@ describe("KuotaPage subscription purchase", () => {
     await vi.advanceTimersByTimeAsync(30000);
     const n = apiMock.mock.calls.filter(([path]) => path === "/subscriptions/status").length;
     expect(n).toBe(1);
-    expect(wrapper.text()).not.toContain("Pembayaran sedang dikonfirmasi");
+    expect(wrapper.text()).not.toContain("Memeriksa status pembayaran");
   });
 
   it("labels the button by tier and shows the valid-until date when paid", async () => {
     const gratis = await pasang();
-    expect(gratis.get(".plan-cta button").text()).toBe("Buat tautan bayar");
-    expect(gratis.get(".plan-cta").text()).not.toContain("Berlaku sampai");
+    expect(gratis.get(".plan-cta button").text()).toBe("Pilih paket Rp 25.000");
+    expect(gratis.text()).not.toContain("Akses aktif sampai");
 
     status = {
       ...STATUS,
@@ -325,8 +446,7 @@ describe("KuotaPage subscription purchase", () => {
     };
     const berbayar = await pasang();
     expect(berbayar.get(".plan-cta button").text()).toBe("Perpanjang 30 hari");
-    expect(berbayar.get(".plan-cta").text()).toContain("Berlaku sampai");
-    expect(berbayar.get(".plan-cta").text()).toContain("2026");
+    expect(berbayar.text()).toContain("Akses aktif sampai 12 Desember 2026");
   });
 
   it("formats the paid-card valid-until date instead of printing the raw ISO string", async () => {
@@ -339,7 +459,7 @@ describe("KuotaPage subscription purchase", () => {
       valid_until_utc: "2026-12-02T05:23:31.890050Z",
     };
     const wrapper = await pasang();
-    expect(wrapper.text()).toContain("berlaku sampai 2 Desember 2026");
+    expect(wrapper.text()).toContain("Akses aktif sampai 2 Desember 2026");
     expect(wrapper.text()).not.toContain(iso);
     expect(wrapper.text()).not.toContain("T12:23");
   });
@@ -353,12 +473,12 @@ describe("KuotaPage subscription purchase", () => {
       valid_until_utc: "2026-12-02T05:23:31Z",
     };
     const fallback = await pasang();
-    expect(fallback.get(".harga-cat").text()).toContain("berlaku sampai 2 Desember 2026");
+    expect(fallback.text()).toContain("Akses aktif sampai 2 Desember 2026");
 
     status = { ...(status as object), valid_until_utc: null };
     const kosong = await pasang();
-    expect(kosong.get(".harga-cat").text()).toContain("Paket aktif · 30 hari");
-    expect(kosong.get(".harga-cat").text()).not.toContain("berlaku sampai");
+    expect(kosong.get(".plan-nama").text()).toContain("Akun Berbayar aktif");
+    expect(kosong.text()).not.toContain("Akses aktif sampai");
   });
 
   it("shows the Riwayat pesanan heading only when orders exist", async () => {
@@ -374,6 +494,7 @@ describe("KuotaPage subscription purchase", () => {
 
   it("keeps polling a renewing paid user until the pending order settles", async () => {
     vi.useFakeTimers();
+    orders = [PENDING];
     const paid = {
       ...STATUS,
       subscription_tier: "berbayar",
@@ -382,10 +503,10 @@ describe("KuotaPage subscription purchase", () => {
     };
     status = paid;
     orders = [{ ...PENDING }];
-    const wrapper = await pasang("/langganan/kembali");
+    const wrapper = await pasang("/langganan/kembali?order_id=ord_1");
     const statusCalls = () =>
       apiMock.mock.calls.filter(([path]) => path === "/subscriptions/status").length;
-    expect(wrapper.text()).toContain("Pembayaran sedang dikonfirmasi...");
+    expect(wrapper.text()).toContain("Memeriksa status pembayaran…");
     await vi.advanceTimersByTimeAsync(3000);
     await flushPromises();
     expect(statusCalls()).toBe(2);
@@ -395,22 +516,24 @@ describe("KuotaPage subscription purchase", () => {
     await vi.advanceTimersByTimeAsync(3000);
     await flushPromises();
     expect(statusCalls()).toBe(3);
-    expect(wrapper.text()).not.toContain("Pembayaran sedang dikonfirmasi");
+    expect(wrapper.text()).not.toContain("Memeriksa status pembayaran");
     await vi.advanceTimersByTimeAsync(20000);
     expect(statusCalls()).toBe(3);
   });
 
   it("says the payment is not confirmed yet when the re-reads run out", async () => {
     vi.useFakeTimers();
-    const wrapper = await pasang("/langganan/kembali");
+    orders = [PENDING];
+    const wrapper = await pasang("/langganan/kembali?order_id=ord_1");
     await vi.advanceTimersByTimeAsync(30000);
     await flushPromises();
-    expect(wrapper.text()).not.toContain("Pembayaran sedang dikonfirmasi");
-    expect(wrapper.text()).toContain("Pembayaran belum terkonfirmasi");
+    expect(wrapper.text()).not.toContain("Memeriksa status pembayaran");
+    expect(wrapper.text()).toContain("Status belum berubah. Periksa lagi nanti.");
   });
 
   it("starts no timer when the page unmounts during the first read", async () => {
     vi.useFakeTimers();
+    orders = [PENDING];
     let release: (value: unknown) => void = () => {};
     apiMock.mockImplementation((path: string, init?: RequestInit) =>
       path === "/quotas" ? new Promise((resolve) => (release = resolve)) : route(path, init),
@@ -421,7 +544,7 @@ describe("KuotaPage subscription purchase", () => {
       history: createMemoryHistory(),
       routes: [{ path: "/langganan/kembali", name: "langganan-kembali", component: KuotaPage }],
     });
-    await router.push("/langganan/kembali");
+    await router.push("/langganan/kembali?order_id=ord_1");
     await router.isReady();
     const wrapper = mount(KuotaPage, { global: { plugins: [pinia, router] } });
     montados.push(wrapper);
@@ -510,6 +633,18 @@ describe("useKuotaStore.muat", () => {
     await Promise.all([first, joined, forced]);
     // The plain call joined the first read; the forced call made its own.
     expect(apiMock.mock.calls.filter(([p]) => p === "/quotas").length).toBe(2);
+    apiMock.mockReset();
+  });
+
+  it("shows explicit used and remaining quota counts", async () => {
+    apiMock.mockImplementation(route);
+    orders = [];
+    status = STATUS;
+    const wrapper = await pasang();
+    expect(wrapper.text()).toContain("terpakai dari 15 jawaban asisten");
+    expect(wrapper.text()).toContain("sisa 13");
+    expect(wrapper.text()).toContain("terpakai dari 10 klasifikasi AI");
+    expect(wrapper.text()).toContain("sisa 9");
     apiMock.mockReset();
   });
 });

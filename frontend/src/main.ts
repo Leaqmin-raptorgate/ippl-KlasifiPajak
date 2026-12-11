@@ -17,7 +17,12 @@ bindSessionLoss((code) => {
   if (shouldRedirectOnSessionLoss(router.currentRoute.value)) {
     void router.push({
       name: "masuk",
-      query: session.sesiBerakhir ? { sesi: "berakhir" } : {},
+      query: {
+        ...(session.sesiBerakhir ? { sesi: "berakhir" } : {}),
+        ...(router.currentRoute.value.name === "langganan-kembali"
+          ? { lanjut: router.currentRoute.value.fullPath }
+          : {}),
+      },
     });
   }
 });

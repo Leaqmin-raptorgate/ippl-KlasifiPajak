@@ -46,19 +46,17 @@ by `backend/tests/test_engine.py`.
 `SPEC/` is the requirement source and lives **outside this repository**. Do not
 commit anything from `SPEC/`, including lecturer briefs and course material.
 
-The newest SRS is **version 2.7**, prepared by 11241050 - Muhammad Aditya
-Putra. It supersedes v1.0, v2.5 and v2.6. Its ids include `FR-01` through
-`FR-47`, `FR-23a`, `FR-PAY-01` through `FR-PAY-09`, `NFR-01` through at least
-`NFR-14` (see SRS for the full NFR set), and `UC-01` through `UC-26`.
+The newest SRS is **version 2.9** (aligned with **SDD v2.2** and **API v1.3.4**), prepared by 11241050 - Muhammad Aditya
+Putra. It supersedes v1.0, v2.5, v2.6, v2.7, and v2.8. Its ids include `FR-01` through
+`FR-48`, `FR-23a`, `FR-PAY-01` through `FR-PAY-09`, `NFR-01` through at least
+`NFR-16` (see SRS for the full NFR set), and `UC-01` through `UC-26`.
 
 > **Provenance.**
 >
-> - SRS **v2.7** lives on disk outside this repository at `SPEC/KlasifiPajak/`.
+> - SRS **v2.9** and SDD **v2.2** live on disk outside this repository at `SPEC/KlasifiPajak/`.
 >   The course SRS is never committed here.
-> - The HTTP contract of record is API **v1.3.3**, mirrored at
+> - The HTTP contract of record is API **v1.3.4**, mirrored at
 >   `docs/api/KlasifiPajak_API_Specification.md`.
-> - API v1.3.3 includes proposed SRS v2.8 changes pending integration into
->   the source SRS.
 > - The schema of record is ERD **r3** (D-11 `month_snapshots.version`).
 >   r3 was `76fcdbc4af30`. Later revisions are proposed r4 changes.
 >   The current head is `a57d41f6cb20`; run `alembic heads` to confirm.

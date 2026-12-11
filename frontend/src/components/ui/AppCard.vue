@@ -32,7 +32,7 @@ withDefaults(
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
-  overflow: clip;
+  box-shadow: var(--shadow-1);
 }
 
 .inset {
@@ -46,6 +46,7 @@ withDefaults(
 .head {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--s-4);
   padding: var(--s-4) var(--s-5) 0;
@@ -53,6 +54,7 @@ withDefaults(
 
 .titles {
   min-width: 0;
+  flex: 1 1 11rem;
 }
 
 .t3 {

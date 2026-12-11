@@ -69,8 +69,9 @@ OCR_RESPONSE_SCHEMA: dict[str, Any] = {
         "tx_date": {"type": ["string", "null"]},
         "client_name": {"type": ["string", "null"], "maxLength": 255},
         "invoice_no": {"type": ["string", "null"], "maxLength": 64},
+        "description": {"type": ["string", "null"], "maxLength": 255},
     },
-    "required": ["amount_idr", "tx_date", "client_name", "invoice_no"],
+    "required": ["amount_idr", "tx_date", "client_name", "invoice_no", "description"],
 }
 
 _rate_lock = threading.Lock()
@@ -490,6 +491,7 @@ def _empty_columns() -> dict[str, Any]:
         "tx_date": None,
         "client_name": None,
         "invoice_no": None,
+        "description": None,
     }
 
 
@@ -500,6 +502,7 @@ def _public_candidates(columns: dict[str, Any]) -> dict[str, Any]:
         "tx_date": tx_date.isoformat() if isinstance(tx_date, date) else None,
         "client_name": columns["client_name"],
         "invoice_no": columns["invoice_no"],
+        "description": columns.get("description"),
     }
 
 
@@ -520,8 +523,10 @@ def _ocr_messages(encoded: bytes, mime: str) -> list[dict[str, Any]]:
             "role": "system",
             "content": (
                 "Extract fields from one receipt image. "
-                "Return JSON with amount_idr, tx_date, client_name, and invoice_no. "
+                "Return JSON with amount_idr, tx_date, client_name, invoice_no, and description. "
                 "Return tx_date in YYYY-MM-DD format. "
+                "For description, write a concise 1-line Indonesian summary of the goods or services "
+                "shown on the receipt (max 160 characters, no phone numbers, emails, or account numbers). "
                 "Use null when a field is not readable. Do not calculate tax."
             ),
         },
@@ -548,6 +553,7 @@ def _parse_candidates(payload: Any) -> dict[str, Any]:
     columns["tx_date"] = _date_or_none(payload.get("tx_date"))
     columns["client_name"] = _text_or_none(payload.get("client_name"), 255)
     columns["invoice_no"] = _text_or_none(payload.get("invoice_no"), 64)
+    columns["description"] = _text_or_none(payload.get("description"), 255)
     return columns
 
 

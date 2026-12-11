@@ -23,7 +23,7 @@ export const KATEGORI_RINGKAS: Record<Kategori, string> = {
   usaha: "Usaha",
   pekerjaan_bebas: "Pekerjaan bebas",
   already_final: "Final",
-  non_object: "Bukan omzet usaha.",
+  non_object: "Bukan omzet usaha",
 };
 
 export const SUMBER_LABEL: Record<Sumber, string> = {

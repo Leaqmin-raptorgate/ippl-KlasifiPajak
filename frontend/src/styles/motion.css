@@ -1,14 +1,19 @@
-/* Shared motion. Deliberately plain: colour and opacity only. No press-scale,
-   no springs, no slides. Entry fades finish within 200ms so content is never
-   left half-faded. Reduced motion keeps the same fades, just shorter. */
+/* Shared motion. Restrained, responsive transitions with GPU-only transforms.
+   Reduced motion keeps gentle fades and removes positional movement. */
 
-/* Hover and focus change colour over 150ms. Nothing moves. */
 .press {
   transition:
     background-color var(--t-fast) var(--ease-out-soft),
     border-color var(--t-fast) var(--ease-out-soft),
     color var(--t-fast) var(--ease-out-soft),
-    opacity var(--t-fast) linear;
+    opacity var(--t-fast) var(--ease-out-soft),
+    transform var(--t-press) var(--ease-out-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .press:active:not(:disabled) {
+    transform: scale(0.985);
+  }
 }
 
 /* A short fade for surfaces that appear (menus, dialogs, route content). */
@@ -24,7 +29,12 @@
 .kp-materialize,
 .kp-rise,
 .kp-stagger > * {
-  animation: kp-fade var(--t-slow) linear both;
+  animation: kp-fade var(--t-slow) var(--ease-out-soft) both;
+}
+
+/* Non-blocking route entry fade (avoids Transition mode="out-in" transitionend stalls). */
+.route-stage {
+  animation: kp-fade var(--t-fast) var(--ease-out-soft) both;
 }
 
 /* A meter fill that grows from zero communicates accumulation. */
