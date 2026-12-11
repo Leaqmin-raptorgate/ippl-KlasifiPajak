@@ -8,10 +8,10 @@ Plane holds 116 items: 24 top-level stories and 92 sub-tasks. Every story names
 its SRS requirement ids, or is labelled `needs-decision` when the requirement
 does not exist yet.
 
-Requirement provenance: the SRS of record is **v2.7**, with `FR-01` to
-`FR-47`, `FR-23a`, `FR-PAY-01` to `FR-PAY-09`, `NFR-01` to `NFR-15` (and
+Requirement provenance: the SRS of record is **v2.9** (aligned with **SDD v2.2** and **API v1.3.4**), with `FR-01` to
+`FR-48`, `FR-23a`, `FR-PAY-01` to `FR-PAY-09`, `NFR-01` to `NFR-16` (and
 related), and `UC-01` to `UC-26`. It lives outside this repository under
-`SPEC/`, beside **ERD r3** and **API v1.3.3**. The API contract is mirrored at
+`SPEC/`, beside **ERD r3** and **API v1.3.4**. The API contract is mirrored at
 `docs/api/KlasifiPajak_API_Specification.md`.
 
 Ids such as `FR-17`, `FR-23a`, `UC-20`, `NFR-12` and `NFR-13` are defined in
@@ -112,6 +112,12 @@ from `max(now_utc, valid_until_utc)`). Never use production keys.
 - [x] Webhook idempotency; settlement is not reversed; 30-day renewal
 - [x] Map Snap `redirect_url` → API `payment_url` (D-11)
 - [x] Status API confirmation before access is granted (`PAYMENT_STATUS_MISMATCH` on disagreement, `503` when unreachable); live sandbox run still to do
+- [x] Match the checkout return to the signed-in account's order. Show its
+      outcome separately from current paid access, with status recheck and
+      resume for a pending order.
+- [x] Show the plan price, included features, and Sandbox label before payment.
+- [ ] Verify successful and failed renewal returns in CasaOS through Midtrans
+      Sandbox and record the deployed revision.
 
 ## Sprint 1 — docs and stack
 
@@ -184,6 +190,8 @@ is shown on the dashboard (`/dasbor`), with the workpaper PDF button.
       and Asisten have routes. Rekap has none by design (dashboard). Missing:
       a screen-by-screen comparison against the mockup, which lives outside
       this repo; track in Plane
+- [x] Adapt the migrated Stitch workspace navigation and teal themes for desktop
+      and mobile, including the public landing and sign-in surfaces.
 - [ ] **needs-decision** residual UI gaps: there is no Pengaturan route;
       whether to add it is undecided
 - [x] A free account blocked from uploading a receipt links to
@@ -199,10 +207,17 @@ is shown on the dashboard (`/dasbor`), with the workpaper PDF button.
       unclassified amounts consistently across screens.
 - [x] Offer manual entry and receipt entry at the top of the form. Manage
       the shared consent setting from Profil and explain it at the point of use.
+- [x] Put the first profile save before optional details, make the dashboard's
+      next action easier to find, and show which required fields need attention
+      after receipt extraction.
 - [x] Queue a subscription receipt on the first verified settlement and
       retry mail separately from the webhook.
 - [ ] Verify the new account emails and settlement receipts after the
       CasaOS update. Record the deployed revision and evidence.
+- [x] Enforce required `*` styling and client-side validation on `#deskripsi`
+      (`Deskripsi layanan atau barang`, including `wajibBelumLengkap`) in
+      `TransaksiBaruPage.vue`, and generate a concise `description` summary
+      in `OCR_RESPONSE_SCHEMA` / `candidate_fields` (`FR-06`).
 
 ## Quality gates
 

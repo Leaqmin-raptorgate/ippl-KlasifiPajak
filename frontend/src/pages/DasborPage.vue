@@ -80,6 +80,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const OVER_LABEL: Record<string, string> = {
   nihil: "Nihil",
+  kurang_potong: "Kurang potong",
   belum_diperhitungkan: "Belum diperhitungkan",
 };
 
@@ -338,18 +339,13 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <div class="acts">
-        <AppButton v-if="!pajak.dashboard" to="/profil" variant="primary" icon="profil">
-          Buat profil tahun pajak
-        </AppButton>
-        <AppButton v-else-if="bolehUnduh" variant="outline" icon="unduh" @click="unduh">
-          Unduh workpaper
-        </AppButton>
         <AppButton
-          to="/transaksi/baru"
-          :variant="pajak.dashboard ? 'primary' : 'outline'"
-          icon="tambah"
+          v-if="pajak.dashboard && bolehUnduh"
+          variant="outline"
+          icon="unduh"
+          @click="unduh"
         >
-          Catat transaksi
+          Unduh workpaper
         </AppButton>
       </div>
     </header>
@@ -358,9 +354,45 @@ onBeforeUnmount(() => {
       Data sampai {{ tanggalPanjang(pajak.dashboard.metadata.as_of_date) }} (Asia/Jakarta).
     </p>
 
-    <AppCard v-if="pajak.recap && !skemaTidakDihitung" title="PPh Final yang masih perlu dibayar">
-      <p class="figure">{{ rupiah(pajak.recap.total_sisa_bayar_idr) }}</p>
-      <p>Total tahun pajak pada kertas kerja. Lihat rincian per bulan di bawah.</p>
+    <AppCard v-if="pajak.dashboard" class="bayar-card" title="PPh Final yang masih perlu dibayar">
+      <div class="bayar-row">
+        <div class="bayar-info">
+          <p v-if="skemaTidakDihitung" class="figure bayar-angka">Tidak dihitung di sini</p>
+          <p v-else-if="pajak.recap" class="figure bayar-angka">
+            {{ rupiah(pajak.recap.total_sisa_bayar_idr) }}
+          </p>
+          <p v-else class="figure bayar-angka">Belum tersedia</p>
+          <p v-if="lalu" class="bayar-meta">Kelayakan skema: {{ statusSkema }}.</p>
+          <p v-if="skemaTidakDihitung" class="bayar-meta">{{ alasanSkema }}</p>
+          <p v-else-if="pajak.recap" class="bayar-meta">
+            Total tahun pajak pada kertas kerja. Lihat rincian per bulan di bawah.
+          </p>
+          <p v-else class="bayar-meta">
+            Rekap belum tersedia; nilai yang perlu dibayar belum dapat ditampilkan.
+          </p>
+        </div>
+        <div class="unverifiable-act">
+          <AppButton
+            v-if="lalu?.status === 'unverifiable'"
+            to="/profil"
+            variant="primary"
+            icon="profil"
+          >
+            Lengkapi data profil
+          </AppButton>
+          <AppButton
+            v-else-if="omzetBelumTerklasifikasi > 0"
+            to="/transaksi?kategori=pending"
+            variant="primary"
+            icon="helpCircle"
+          >
+            Tinjau transaksi pending
+          </AppButton>
+          <AppButton v-else to="/transaksi/baru" variant="primary" icon="tambah">
+            Catat transaksi
+          </AppButton>
+        </div>
+      </div>
     </AppCard>
 
     <AppCard class="hero">
@@ -384,7 +416,7 @@ onBeforeUnmount(() => {
           <p class="basis">
             dari {{ pita ? rupiah(pita.limit_idr) : "—" }} batas usaha
             <template v-if="pita?.split_month">
-              · terbelah pada {{ bulanTahun(pita.split_month + "-01") }}
+              · batas bebas terlampaui pada {{ bulanTahun(pita.split_month + "-01") }}
             </template>
           </p>
           <div v-if="omzetBelumTerklasifikasi > 0" class="belum-wrap">
@@ -455,13 +487,9 @@ onBeforeUnmount(() => {
       <p class="cap-warning-title">Data omzet tahun lalu belum lengkap</p>
       <p>
         Batas kelayakan skema PPh final 0,5% belum dapat diperiksa karena omzet tahun lalu belum
-        diisi. Lengkapi profil tahun pajak untuk memastikan skema yang berlaku.
+        diisi. Lengkapi di <RouterLink to="/profil">Profil tahun pajak</RouterLink> untuk memastikan
+        skema yang berlaku.
       </p>
-      <div class="unverifiable-act">
-        <AppButton to="/profil" variant="outline" size="sm" icon="profil">
-          Lengkapi data profil
-        </AppButton>
-      </div>
     </AppCard>
 
     <section class="stats" aria-label="Ringkasan">
@@ -712,6 +740,11 @@ onBeforeUnmount(() => {
   }
 }
 
+.hero {
+  background: linear-gradient(115deg, var(--accent-soft), var(--surface) 75%);
+  border-color: var(--accent-line);
+}
+
 .hero-grid {
   display: flex;
   flex-direction: column;
@@ -740,6 +773,8 @@ onBeforeUnmount(() => {
   letter-spacing: -0.028em;
   font-weight: 600;
   margin-top: var(--s-2);
+  color: var(--accent-soft-ink);
+  overflow-wrap: anywhere;
 }
 
 .basis {
@@ -784,10 +819,48 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
+.bayar-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.bayar-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.bayar-angka {
+  font: var(--t-figure);
+  color: var(--ink);
+}
+
+.bayar-meta {
+  font: var(--t-body-sm);
+  color: var(--ink-2);
+  max-width: 40rem;
+}
+
+@media (min-width: 720px) {
+  .bayar-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-6);
+  }
+
+  .bayar-row .unverifiable-act {
+    margin-top: 0;
+    flex: none;
+  }
+}
+
 .cap-warning {
-  border-color: var(--cat-ask-line);
-  background: var(--cat-ask-bg);
-  color: var(--cat-ask-ink);
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 
 .cap-warning-title {

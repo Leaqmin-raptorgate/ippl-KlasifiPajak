@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import ApiError
 from app.config.settings import frontend_base_url, midtrans_signature_key
+from app.config.settings import midtrans_is_production as _is_production
 from app.models import PaymentEvent, PaymentReceiptMail, SubscriptionOrder, User
 from app.payments.adapter import (
     GatewayUnavailable,
@@ -33,10 +34,6 @@ PLAN_DURATION = timedelta(days=_PLAN["duration_days"])
 # Midtrans sends offset-less transaction_time in WIB (UTC+7). Not zoneinfo: the
 # slim image may lack tzdata.
 _WIB = timezone(timedelta(hours=7))
-
-
-def _is_production() -> bool:
-    return os.environ.get("MIDTRANS_IS_PRODUCTION", "false").lower() == "true"
 
 
 def get_gateway_adapter() -> MidtransAdapter:
@@ -135,7 +132,9 @@ def create_order(db: Session, user: User, plan_id: str) -> tuple[dict, bool]:
     db.commit()
     order_id = order.id
     try:
-        payment_url = get_gateway_adapter().create_payment(order_id, PLAN_AMOUNT_IDR, return_url)
+        payment_url = get_gateway_adapter().create_payment(
+            order_id, PLAN_AMOUNT_IDR, f"{return_url}?pesanan={order_id}"
+        )
         if not isinstance(payment_url, str) or not payment_url:
             raise GatewayUnavailable("Missing payment URL")
     except (GatewayUnavailable, ValueError):

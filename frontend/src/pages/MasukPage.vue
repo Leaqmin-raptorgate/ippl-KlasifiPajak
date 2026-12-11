@@ -104,12 +104,13 @@ async function kirimUlang() {
       </RouterLink>
 
       <div class="card">
-        <AppSegmented v-model="mode" :options="modeOpsi" aria-label="Mode akun" />
-
         <div class="lead">
+          <span class="lead-icon"><AppIcon name="kunci" :size="24" /></span>
           <h1 class="h1">{{ judul }}</h1>
           <p class="sub">{{ sub }}</p>
         </div>
+
+        <AppSegmented v-model="mode" :options="modeOpsi" aria-label="Mode akun" />
 
         <p v-if="sesiBerakhir" class="pesan" role="status">Sesi berakhir.</p>
         <p v-if="info" class="pesan" role="status">{{ info }}</p>
@@ -191,13 +192,12 @@ async function kirimUlang() {
 </template>
 
 <style scoped>
-/* Tokens only. Plain canvas, one centred column, no entry transform. */
-
 .masuk {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  background: var(--canvas);
+  background: radial-gradient(ellipse at 50% 18%, var(--accent-soft), transparent 36rem)
+    var(--canvas);
   color: var(--ink);
   padding-inline: var(--gutter);
 }
@@ -251,8 +251,9 @@ async function kirimUlang() {
   padding: var(--s-6);
   background: var(--surface);
   border: 1px solid var(--hairline-strong);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--r-2xl);
+  box-shadow: var(--shadow-2);
 }
 
 @media (max-width: 479px) {
@@ -263,6 +264,18 @@ async function kirimUlang() {
 
 .lead {
   min-width: 0;
+  text-align: center;
+}
+
+.lead-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto var(--s-3);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
 }
 
 .h1 {

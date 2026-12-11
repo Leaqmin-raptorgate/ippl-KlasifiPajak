@@ -341,6 +341,10 @@ def test_fr03_profile_audit_masks_nib(client):
     assert trail[-1]["old_value"] == "*********4321"
     assert trail[-1]["new_value"] == "*********1234"
 
+    preserved = _profile(client, version=changed.json()["version"], nib_last_4="")
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["nib_masked"] == "*********1234"
+
 
 @pytest.mark.parametrize(
     "field,value",

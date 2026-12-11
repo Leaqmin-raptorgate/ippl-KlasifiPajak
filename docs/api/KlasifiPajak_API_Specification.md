@@ -1,8 +1,8 @@
 # KlasifiPajak API Specification
 
-**Version:** 1.3.3
+**Version:** 1.3.4
 **Status:** Normative contract
-**Aligned with:** KlasifiPajak SRS v2.7 and SDD v1.1 (2 November 2026). The SRS of record is v2.7. API v1.3.3 includes draft SRS v2.8 changes pending integration into the course SRS. Source SRS v2.8 is not ratified.
+**Aligned with:** KlasifiPajak SRS v2.9 and SDD v2.2 (11 Desember 2026).
 **Author:** 11241050 - Muhammad Aditya Putra
 
 SRS §2.7.f points here. Endpoint paths, JSON fields, error codes, and session rules in this file are the contract. The SRS states product behavior and does not lock a framework name.
@@ -16,6 +16,7 @@ SRS §2.7.f points here. Endpoint paths, JSON fields, error codes, and session r
 | 1.3.1   | 2026-11-02 | D-11 + wire alignment: §5.16 example adds `provisional_category`; §5.17 optional `version` → `409` `VERSION_CONFLICT`; §5.20 lists `provisional_omzet_idr` / `provisional_usaha_omzet_idr`; §5.14 note that OCR extraction may use the same OpenAI-compatible `AI_BASE_URL` gateway (provider-agnostic).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 1.3.2   | 2026-11-07 | Month `input_hash` becomes `v2:`: a month hashes its own rows plus `carry_forward` (§4). `next_year_ineligible` on a stored month is cumulative through that month (§2.3, §5.21). Transaction writes check every month from January through the Jakarta `as_of` month; only months whose hash changes receive a new version (§5.12).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 1.3.3   | 2026-11-11 | Align prior-year eligibility, provisional rows, workpaper, onboarding and Midtrans with the proposed SRS v2.8 changes; these changes await integration into the source SRS. Adds `GET /guidance` (§5.33) and `GET /ai-consent` / `PUT /ai-consent` (§5.34) with `AI_CONSENT_REQUIRED` on OCR and the assistant; a 40,000,000-pixel cap on receipts and `413` `PAYLOAD_TOO_LARGE` on oversized uploads (§5.14); `cap_warning_percent`, `cap_warning` and `ytd_combined_gross_idr` (§5.20); the full recap shape, `overwithheld_excess_idr` and the `404` / `422` errors (§5.23); `409` `STALE_SNAPSHOT` (§5.23, §5.24); a length limit on `question` (§5.25); the rewritten Midtrans wire format, `INVALID_ORDER_AMOUNT` and `PAYMENT_GATEWAY_UNAVAILABLE` (§5.30); `VALIDATION_ERROR` (§2.5); and the nullable prior-year amounts with the full-replace profile rule (§5.7, §5.8). |
+| 1.3.4   | 2026-12-11 | Post-E2E reconciliation aligned with SRS v2.9 and SDD v2.2: preserve existing 4-digit `nib_last_4` when omitted or blank on updates to an existing `has_nib` profile (§5.8); expose `receipt_image_id` on `TransactionOut` across transaction reads/writes/OCR-confirm (§5.10–§5.15); add optional 1-line Indonesian `description` summary to OCR `candidate_fields` (§5.14); expand `/assistant/query` (§2.8, §5.25) with the 6th server reader `baca_ringkasan_tahunan`, `"Rekap Tahun Pajak {tax_year}"` citations, non-PII transaction metadata (`withheld_tax_amount_idr`, `source_channel`, `rule_id`), and local pre-scrub `[Transaksi tx_...]` reference matching.                                                                                                                                                                                                         |
 
 ---
 
@@ -214,7 +215,7 @@ Post-model gates (server, not model):
 2. `category ∈ {usaha, pekerjaan_bebas, already_final, non_object}` else reject.
 3. `confidence` is a float 0..1; require ≥ T_ai to auto-apply.
 4. Never map model output to DB writes beyond that classification row, payment, session, or admin actions.
-5. Assistant: tool allowlist = read snapshots/transactions/quotas of the **session user only**; strip DATA delimiters from answers; refuse avoidance advice (§5.25).
+5. Assistant: tool allowlist = 6 read-only server readers for the **session user only** (`baca_transaksi_sendiri`, `baca_cuplikan`, `baca_ringkasan_tahunan`, `baca_profil`, `baca_status_ambang`, `cari_kutipan_korpus`); replace matched client mentions in `question` locally with opaque `[Transaksi tx_...]` references before `_scrub_literals()`; include non-PII transaction fields (`withheld_tax_amount_idr`, `source_channel`, `rule_id`); strip DATA delimiters from answers; refuse avoidance advice (§5.25).
 6. Human confirmation remains required for OCR → transaction (SRS FR-06b).
 
 ---
@@ -580,7 +581,7 @@ The confirmation string is exact. Order of writes: set `user_id` and other perso
 
 ### 5.8 `PUT /profiles/{tax_year}`
 
-Accepts the same business fields as the GET body, plus `version`, with `nib_last_4` instead of `nib_masked`. Rejects `entity_type` other than `orang_pribadi` and a `nib_last_4` that is not four digits. The update matches `version` and then increments it.
+Accepts the same business fields as the GET body, plus `version`, with `nib_last_4` instead of `nib_masked`. Rejects `entity_type` other than `orang_pribadi` and a `nib_last_4` that is not four digits—except when updating an existing profile whose stored `nib_status` is `"has_nib"` with a valid 4-digit `nib_last_4` already saved and the update sends `nib_last_4` as `null` or `""`, in which case the stored 4 digits are preserved. Creating a new `has_nib` profile without 4 digits still returns `422` `INVALID_NIB_FORMAT`. The update matches `version` and then increments it.
 
 The six prior-year amounts are nullable; `null` means unanswered and `0` is an explicit amount. FR-48 onboarding records `spouse_tax_status` and nullable yes/no answers `has_selected_article_17`, `has_sole_proprietor_company`, `receives_salary`, and `is_new_taxpayer_current_year`. For each of those yes/no answers, `null` means unanswered and is not stored or read as `false`. An update that omits `is_new_taxpayer_current_year` resets it to unanswered. Omitting it on create leaves it unanswered. An unanswered value is not a new taxpayer: missing prior-year user figures resolve as `unverifiable`, and all three user figures present resolve as `manual_profile`, the same as an explicit `false`. These profile fields are implemented; integration of the proposed requirements into the source SRS remains pending.
 
@@ -644,7 +645,7 @@ After reclassification, every month from January through the Jakarta `as_of` mon
 
 Query: `page` (default 1), `per_page` (default 20, max 100), `tax_year`, `month` (`YYYY-MM`), `client_name` (partial), `invoice_no` (exact on the normalized value).
 
-`200` returns `items` and `pagination` (`current_page`, `per_page`, `total_items`, `total_pages`). Each item includes `id`, `version`, `tx_date`, `client_name`, `invoice_no`, `amount_idr`, `withheld_tax_amount_idr`, `source_channel`, `category`, and `source`. There is no transaction status column.
+`200` returns `items` and `pagination` (`current_page`, `per_page`, `total_items`, `total_pages`). Each item (`TransactionOut`) includes `id`, `version`, `tx_date`, `client_name`, `invoice_no`, `amount_idr`, `withheld_tax_amount_idr`, `source_channel`, `category`, `source`, `description`, `receipt_image_id` (`img_...` for confirmed OCR rows or `null`), and `classification`. There is no transaction status column.
 
 ### 5.11 `POST /transactions`
 
@@ -705,10 +706,13 @@ Candidate-field extraction may be served through the same OpenAI-compatible mode
     "amount_idr": 450000,
     "tx_date": "2026-10-18",
     "client_name": "Toko Bahan Pokok",
-    "invoice_no": "STRUK-8812"
+    "invoice_no": "STRUK-8812",
+    "description": "Pembelian bahan pokok toko"
   }
 }
 ```
+
+`candidate_fields.description` is an optional concise 1-line Indonesian summary of the receipt goods/services (max 255 characters, excluding phone numbers, emails, and account numbers), or `null` when unreadable.
 
 - `403` `PAID_SUBSCRIPTION_REQUIRED`: "Fitur unggah struk OCR hanya tersedia bagi pengguna berbayar aktif."
 - `403` `AI_CONSENT_REQUIRED`: "Persetujuan pemrosesan AI diperlukan sebelum fitur ini digunakan."
@@ -862,7 +866,7 @@ Paid gate. `200` streams `application/pdf` with `Content-Disposition: attachment
 }
 ```
 
-`question` is a string of 1 to 1000 characters that is not blank; anything else returns `422` `VALIDATION_ERROR`. Read-only tools. No conversation archive. Refusal of general tax-avoidance advice uses a consultant template and invents no figures. Model output never triggers writes (see §2.8). Rate limit: 60 requests per user per hour in addition to successful-answer quota (`429` `RATE_LIMITED` when the HTTP ceiling is hit).
+`question` is a string of 1 to 1000 characters that is not blank; anything else returns `422` `VALIDATION_ERROR`. Read-only tools (`baca_transaksi_sendiri`, `baca_cuplikan`, `baca_ringkasan_tahunan`, `baca_profil`, `baca_status_ambang`, `cari_kutipan_korpus`). `baca_ringkasan_tahunan` aggregates active `"berlaku"` monthly snapshots per `tax_year` and exposes statutory ruleset limits (`free_band_limit_idr`, `gross_cap_limit_idr`) so yearly omzet, threshold-limit, and tax-payable questions are grounded in exact pre-computed sums (`"Rekap Tahun Pajak {tax_year}"` citation) alongside scaled Indonesian rupiah notation (`ribu`/`juta`/`miliar`). Matched client mentions in `question` are resolved locally to `[Transaksi tx_...]` before `_scrub_literals()` so no raw PII leaves the server. No conversation archive. Refusal of general tax-avoidance advice uses a consultant template and invents no figures. Model output never triggers writes (see §2.8). Rate limit: 60 requests per user per hour in addition to successful-answer quota (`429` `RATE_LIMITED` when the HTTP ceiling is hit).
 
 `200`:
 
@@ -896,7 +900,7 @@ Paid gate. `200` streams `application/pdf` with `Content-Disposition: attachment
 
 ### 5.27 `GET /subscriptions/status`
 
-`200` includes `subscription_tier` (`gratis`, `pending`, `berbayar`, `kedaluwarsa`), `paid_flag`, `valid_until_utc`, `valid_until_local` in WIB, and `available_plans`.
+`200` includes `subscription_tier` (`gratis`, `pending`, `berbayar`, `kedaluwarsa`), `paid_flag`, `valid_until_utc`, `valid_until_local` in WIB, `available_plans`, and `payment_environment` (`sandbox` or `production`). The frontend uses `payment_environment` to label test payments. The field contains only the mode.
 
 The only plan in this release is `monthly_25k`, duration `30` days, price `25000`. A UTC instant `2026-11-18T10:00:00Z` displays as `2026-11-18 17:00:00 WIB`.
 
@@ -906,7 +910,9 @@ The only plan in this release is `monthly_25k`, duration `30` days, price `25000
 { "plan_id": "monthly_25k" }
 ```
 
-At most one `pending` row exists per user and plan. The call locks that row. If it is inside 24 hours, the response is `200` and reuses it. If it is older, the same transaction marks it `expire` and inserts a new row, which returns `201`. A concurrent insert that loses the unique pending slot retries the read. Expiry is `now_utc + 24 hours`. `payment_url` is an opaque gateway URL. The Snap request supplies finish and error callbacks to `FRONTEND_BASE_URL` followed by `/langganan/kembali`. The base URL defaults to `http://127.0.0.1:5173` only in development and test; other environments require an explicit non-local HTTP(S) URL.
+At most one `pending` row exists per user and plan. The call locks that row. If it is inside 24 hours, the response is `200` and reuses it. If it is older, the same transaction marks it `expire` and inserts a new row, which returns `201`. A concurrent insert that loses the unique pending slot retries the read. Expiry is `now_utc + 24 hours`. `payment_url` is an opaque gateway URL. The Snap request supplies finish and error callbacks to `FRONTEND_BASE_URL` followed by `/langganan/kembali?pesanan=<order_id>`. The base URL defaults to `http://127.0.0.1:5173` only in development and test. Other environments require an explicit non-local HTTP(S) URL.
+
+On return, the frontend matches `pesanan` or the legacy `order_id` against the signed-in account's order list. If both IDs are present, they must agree. The matched order determines the payment result. Account access and its expiry come from §5.27. A pending order is rechecked up to four times and can also be rechecked manually. The webhook and Status API checks in §5.30 determine settlement.
 
 ```json
 {

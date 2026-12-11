@@ -21,7 +21,7 @@ import AppSelect from "@/components/ui/AppSelect.vue";
 import AppSheet from "@/components/ui/AppSheet.vue";
 import SourceTag from "@/components/app/SourceTag.vue";
 import WorkpaperNote from "@/components/app/WorkpaperNote.vue";
-import { ApiFailure, isAbortError, terapkanFieldErrors } from "@/lib/api";
+import { ApiFailure, apiBlob, isAbortError, terapkanFieldErrors } from "@/lib/api";
 import { dasarHukumUntuk } from "@/lib/dasarHukum";
 import { CAPABILITIES } from "@/lib/capabilities";
 import {
@@ -43,10 +43,12 @@ import {
   tanggalWaktuJakarta,
 } from "@/lib/format";
 import { usePajakStore } from "@/stores/pajak";
+import { useSessionStore } from "@/stores/session";
 import { useTransaksiStore } from "@/stores/transaksi";
 
 const store = useTransaksiStore();
 const pajak = usePajakStore();
+const session = useSessionStore();
 const route = useRoute();
 const router = useRouter();
 
@@ -94,6 +96,13 @@ const sedangDijawab = ref(false);
 const sheetHapusTerbuka = ref(false);
 const sedangHapus = ref(false);
 const galatHapus = ref("");
+
+const strukUrl = ref("");
+const strukMemuat = ref(false);
+const strukGalat = ref("");
+const sheetStrukTerbuka = ref(false);
+const sedangCekAi = ref(false);
+let aiPollTimer: ReturnType<typeof setTimeout> | null = null;
 
 const kanalOpsi = (Object.keys(SOURCE_CHANNEL_LABEL) as SourceChannel[]).map((k) => ({
   value: k,
@@ -165,6 +174,14 @@ onBeforeUnmount(() => {
   masihTerpasang.value = false;
   simpanAbort?.abort();
   simpanAbort = null;
+  if (aiPollTimer) {
+    clearTimeout(aiPollTimer);
+    aiPollTimer = null;
+  }
+  if (strukUrl.value) {
+    URL.revokeObjectURL(strukUrl.value);
+    strukUrl.value = "";
+  }
 });
 
 function bersihkanGalatUbah() {
@@ -197,14 +214,15 @@ const perluJawab = computed(() => klasifikasi.value?.requires_clarification === 
 /** Statutory basis from `@/lib/dasarHukum`. */
 const dasarHukum = computed(() => dasarHukumUntuk(row.value?.category, perluJawab.value === true));
 
-/** A human set this category, so there is no rule-match score to show. */
-const dariManusia = computed(() => row.value?.source !== "rule");
+/** A human set this category, so there is no classifier match score to show. */
+const dariManusia = computed(
+  () => row.value?.source === "user_clarification" || row.value?.source === "user_override",
+);
+const dariAi = computed(() => row.value?.source === "ai");
 
 /**
  * The classifier's match strength, as a percentage. Null when the payload
- * carried no confidence, and null when a person set the category: a confident
- * answer is not a rule that matched, and labelling it as one is a false claim
- * about how the figure was reached.
+ * carried no confidence, and null when a person set the category.
  */
 const keyakinanPersen = computed(() => {
   if (dariManusia.value) return null;
@@ -399,11 +417,68 @@ async function eksekusiHapus() {
   }
 }
 
+async function muatStruk(imageId: string | null | undefined) {
+  if (strukUrl.value) {
+    URL.revokeObjectURL(strukUrl.value);
+    strukUrl.value = "";
+  }
+  strukGalat.value = "";
+  if (!imageId) return;
+  strukMemuat.value = true;
+  try {
+    const blob = await apiBlob(`/transactions/receipt-images/${encodeURIComponent(imageId)}`);
+    if (!masihTerpasang.value) return;
+    strukUrl.value = URL.createObjectURL(blob);
+  } catch (error) {
+    if (!masihTerpasang.value) return;
+    strukGalat.value =
+      error instanceof ApiFailure ? error.message : "Foto struk belum dapat dimuat.";
+  } finally {
+    if (masihTerpasang.value) strukMemuat.value = false;
+  }
+}
+
+function jadwalkanCekAi(transactionId: string, sisaPercobaan: number) {
+  if (!masihTerpasang.value || sisaPercobaan <= 0) {
+    sedangCekAi.value = false;
+    return;
+  }
+  sedangCekAi.value = true;
+  aiPollTimer = setTimeout(async () => {
+    aiPollTimer = null;
+    if (!masihTerpasang.value || id.value !== transactionId) return;
+    try {
+      const updated = await store.muatSatu(transactionId);
+      if (!masihTerpasang.value || !updated) {
+        sedangCekAi.value = false;
+        return;
+      }
+      if (!updated.classification?.requires_clarification || updated.source !== "rule") {
+        sedangCekAi.value = false;
+        pajak.tandaiUsang();
+        if (CAPABILITIES.auditTrail) await store.muatJejak(updated.id);
+        if (!updated.classification?.requires_clarification) store.klarifikasi = null;
+        return;
+      }
+    } catch {
+      sedangCekAi.value = false;
+      return;
+    }
+    jadwalkanCekAi(transactionId, sisaPercobaan - 1);
+  }, 2500);
+}
+
 onMounted(async () => {
   await pajak.muat();
   const found = await store.buka(id.value);
   if (!found) return;
-  if (found.classification?.requires_clarification) await muatPertanyaan(found.id);
+  if (found.receipt_image_id) void muatStruk(found.receipt_image_id);
+  if (found.classification?.requires_clarification) {
+    await muatPertanyaan(found.id);
+    if (found.source === "rule" && session.persetujuanAi) {
+      jadwalkanCekAi(found.id, 5);
+    }
+  }
   // The trail reads /transactions/{id}/audit-trail, so it is only fetched while
   // the section that renders it exists.
   if (CAPABILITIES.auditTrail) await store.muatJejak(found.id);
@@ -494,6 +569,17 @@ onMounted(async () => {
             <dd>{{ tanggalPanjang(stampDate) }}</dd>
           </div>
         </dl>
+        <div v-if="row.receipt_image_id" class="struk-box">
+          <p class="u-label">Foto struk terlampir</p>
+          <p v-if="strukMemuat" class="yakin">Memuat foto struk…</p>
+          <p v-else-if="strukGalat" class="catatan" role="alert">{{ strukGalat }}</p>
+          <div v-else-if="strukUrl" class="struk-preview">
+            <img :src="strukUrl" :alt="`Foto struk ${row.client_name}`" class="struk-thumb" />
+            <AppButton variant="outline" size="sm" @click="sheetStrukTerbuka = true">
+              Lihat struk penuh
+            </AppButton>
+          </div>
+        </div>
       </AppCard>
 
       <AppCard class="putusan">
@@ -526,6 +612,9 @@ onMounted(async () => {
 
         <div v-if="perluJawab" class="menunggu">
           <p class="menunggu-judul">Menunggu jawaban · Belum masuk perhitungan</p>
+          <p v-if="sedangCekAi" class="yakin" role="status">
+            Memeriksa klasifikasi otomatis dengan AI…
+          </p>
           <p class="yakin">
             Setelah Anda menjawab, kategori ditetapkan dan kertas kerja diperbarui.
           </p>
@@ -535,10 +624,15 @@ onMounted(async () => {
             :value="keyakinanPersen"
             :max="100"
             :warn-at="1"
-            label="Kecocokan dengan aturan"
+            :label="dariAi ? 'Keyakinan klasifikasi AI' : 'Kecocokan dengan aturan'"
             :caption="persen(keyakinanPersen, 0)"
           />
-          <p class="yakin">
+          <p v-if="dariAi" class="yakin">
+            Kategori ini ditetapkan oleh klasifikasi AI berdasarkan deskripsi transaksi, KBLI
+            profil, dan rujukan PP 20/2026. Anda tetap dapat mengubahnya lewat override manual di
+            bawah.
+          </p>
+          <p v-else class="yakin">
             Kategori ini cocok dengan aturan kata kunci yang membaca keterangan baris. Angka di
             meter adalah kadar kecocokan aturan itu, bukan perkiraan model.
           </p>
@@ -832,6 +926,20 @@ onMounted(async () => {
           </AppButton>
         </div>
       </template>
+    </AppSheet>
+
+    <!-- Receipt Preview Sheet -->
+    <AppSheet
+      v-if="row"
+      v-model:open="sheetStrukTerbuka"
+      title="Foto struk"
+      :subtitle="row.client_name"
+      wide
+      @close="sheetStrukTerbuka = false"
+    >
+      <div v-if="strukUrl" class="struk-full-wrap">
+        <img :src="strukUrl" :alt="`Foto struk ${row.client_name}`" class="struk-full" />
+      </div>
     </AppSheet>
 
     <!-- Manual Override Sheet -->
@@ -1252,6 +1360,44 @@ onMounted(async () => {
   align-items: flex-start;
   gap: var(--s-3);
   width: 100%;
+}
+
+.struk-box {
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.struk-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+.struk-thumb {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+
+.struk-full-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.struk-full {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
 }
 
 .aksi-grup {

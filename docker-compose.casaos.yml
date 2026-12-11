@@ -25,10 +25,16 @@ services:
   migrate:
     image: ${KP_API_IMAGE:-klasifipajak-api:local}
     working_dir: /app/backend
-    command: ["alembic", "upgrade", "head"]
-    restart: "no"
+    command:
+      - sh
+      - -c
+      - rm -f /tmp/migrated && alembic upgrade head && touch /tmp/migrated && exec tail -f /dev/null
+    restart: unless-stopped
     healthcheck:
-      disable: true
+      test: ["CMD", "test", "-f", "/tmp/migrated"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
     environment:
       KP_DB_USER: klasifipajak_migrate
       KP_DB_PASSWORD: ${KP_DB_MIGRATE_PASSWORD:?Set KP_DB_MIGRATE_PASSWORD}
@@ -82,7 +88,7 @@ services:
           create_host_path: false
     depends_on:
       migrate:
-        condition: service_completed_successfully
+        condition: service_healthy
 
   frontend:
     image: ${KP_FRONTEND_IMAGE:-klasifipajak-frontend:local}

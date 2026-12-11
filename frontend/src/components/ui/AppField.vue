@@ -15,7 +15,9 @@ defineProps<{
 <template>
   <div class="field">
     <div class="lab">
-      <label class="u-label" :for="forId">{{ label }}</label>
+      <label class="u-label" :for="forId"
+        >{{ label }}<span v-if="required" class="req" aria-hidden="true"> *</span></label
+      >
       <span v-if="optional" class="opt">opsional</span>
     </div>
     <slot />
@@ -54,6 +56,11 @@ defineProps<{
 .opt {
   font: var(--t-caption);
   color: var(--ink-3);
+}
+
+.req {
+  color: var(--cat-ask-ink);
+  font-weight: 700;
 }
 
 .msg {

@@ -177,6 +177,14 @@ describe("receipt upload and AI consent", () => {
       .mockResolvedValue({ image_id: "img-A", candidate_fields: {} });
     await clickButton("Baca dari foto");
     await pick(new File(["a"], "a.jpg", { type: "image/jpeg" }));
+    const review = wrapper.get('[role="status"]');
+    expect(review.text()).toContain(
+      "nama klien atau lawan transaksi, deskripsi layanan atau barang, nominal bruto",
+    );
+    await wrapper.get("#klien").setValue("Klien uji");
+    await wrapper.get("#deskripsi").setValue("Penjualan kopi");
+    await wrapper.get("#nominal").setValue("75000");
+    expect(review.text()).not.toContain("Masih perlu diisi atau diperbaiki");
     session.user = { ...session.user!, ai_consent_at: null };
     await flushPromises();
     const create = vi.spyOn(document, "createElement");
@@ -193,5 +201,42 @@ describe("receipt upload and AI consent", () => {
     await clickButton("Baca dari foto");
     expect(wrapper.get('a[href="/kuota?alasan=ocr_berbayar"]').exists()).toBe(true);
     expect((wrapper.get("button[type='submit']").element as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("populates description summary and clears stale invoice_no on subsequent OCR upload", async () => {
+    const { wrapper, clickButton, pick } = await setup();
+    const upload = vi
+      .spyOn(useTransaksiStore(), "unggahStruk")
+      .mockResolvedValueOnce({
+        image_id: "img-1",
+        candidate_fields: {
+          amount_idr: 500000,
+          tx_date: "2026-12-01",
+          client_name: "CV Pertama",
+          invoice_no: "INV-001",
+          description: "Katering kopi 10 pax",
+        },
+      })
+      .mockResolvedValueOnce({
+        image_id: "img-2",
+        candidate_fields: {
+          amount_idr: 250000,
+          tx_date: "2026-12-02",
+          client_name: "Mas Budi",
+          invoice_no: null,
+          description: "Minuman kedai",
+        },
+      });
+    await clickButton("Baca dari foto");
+    await pick(new File(["a"], "a.jpg", { type: "image/jpeg" }));
+    expect((wrapper.get("#faktur").element as HTMLInputElement).value).toBe("INV-001");
+    expect((wrapper.get("#deskripsi").element as HTMLTextAreaElement).value).toBe(
+      "Katering kopi 10 pax",
+    );
+
+    await pick(new File(["b"], "b.jpg", { type: "image/jpeg" }));
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect((wrapper.get("#faktur").element as HTMLInputElement).value).toBe("");
+    expect((wrapper.get("#deskripsi").element as HTMLTextAreaElement).value).toBe("Minuman kedai");
   });
 });

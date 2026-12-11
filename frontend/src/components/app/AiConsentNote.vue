@@ -49,14 +49,23 @@ async function simpan(next: boolean) {
 
 <template>
   <div class="catatan">
-    <p v-if="ringkas" class="pesan">
-      AI bersifat opsional.
-      {{
-        session.persetujuanAi
-          ? "Persetujuan AI aktif."
-          : "Aktifkan persetujuan untuk memakai fitur AI."
-      }}
-      <RouterLink to="/profil#privasi-ai">Buka pengaturan privasi dan AI</RouterLink>
+    <p
+      v-if="ringkas"
+      class="pesan ringkas"
+      :class="session.persetujuanAi ? 'ringkas-aktif' : 'ringkas-mati'"
+    >
+      <span class="dot" aria-hidden="true" />
+      <span>
+        AI bersifat opsional.
+        {{
+          session.persetujuanAi
+            ? "Persetujuan AI aktif."
+            : "Aktifkan persetujuan untuk memakai fitur AI."
+        }}
+        <RouterLink class="tautan" to="/profil#privasi-ai"
+          >Buka pengaturan privasi dan AI</RouterLink
+        >
+      </span>
     </p>
     <template v-else>
       <label class="pilihan">
@@ -71,7 +80,7 @@ async function simpan(next: boolean) {
         />
         <span>Izinkan penggunaan AI</span>
       </label>
-      <p class="pesan">
+      <p class="pesan" :class="session.persetujuanAi ? 'status-aktif' : 'status-mati'">
         {{
           session.persetujuanAi ? "AI aktif." : "AI tidak aktif. Pencatatan manual tetap tersedia."
         }}
@@ -102,7 +111,7 @@ async function simpan(next: boolean) {
         </div>
       </div>
     </template>
-    <p v-if="pesan" class="pesan" role="alert">{{ pesan }}</p>
+    <p v-if="pesan" class="pesan pesan-galat" role="alert">{{ pesan }}</p>
   </div>
 </template>
 
@@ -134,6 +143,9 @@ async function simpan(next: boolean) {
   background: var(--surface);
   position: relative;
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease-out-soft),
+    border-color var(--t-fast) var(--ease-out-soft);
 }
 
 .pilihan input::before {
@@ -145,10 +157,14 @@ async function simpan(next: boolean) {
   height: 1.125rem;
   border-radius: var(--r-full);
   background: var(--ink-2);
+  transition:
+    transform var(--t-base) var(--ease-out-soft),
+    background-color var(--t-fast) var(--ease-out-soft);
 }
 
 .pilihan input:checked {
   background: var(--accent);
+  border-color: var(--accent);
 }
 .pilihan input:checked::before {
   transform: translateX(1.25rem);
@@ -182,7 +198,56 @@ async function simpan(next: boolean) {
 
 .pesan {
   font: var(--t-body-sm);
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+
+.ringkas {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--r-full);
+  flex: none;
+  transform: translateY(-0.0625rem);
+}
+
+.ringkas-aktif .dot {
+  background: var(--accent);
+}
+
+.ringkas-mati {
+  color: var(--warn-ink);
+}
+
+.ringkas-mati .dot {
+  background: var(--warn-ink);
+}
+
+.status-aktif {
+  color: var(--accent-soft-ink);
+}
+
+.status-mati {
+  color: var(--ink-2);
+}
+
+.pesan-galat {
   color: var(--cat-ask-ink);
-  line-height: 1.4;
+}
+
+.tautan {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tautan:hover {
+  color: var(--accent-hover);
 }
 </style>

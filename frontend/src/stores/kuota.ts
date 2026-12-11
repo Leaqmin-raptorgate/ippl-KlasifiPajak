@@ -9,6 +9,8 @@ export const useKuotaStore = defineStore("kuota", () => {
   const quotas = ref<Quotas | null>(null);
   const status = ref<SubscriptionStatus | null>(null);
   const orders = ref<SubscriptionOrder[]>([]);
+  const galatPesanan = ref(false);
+  const pesananDimuat = ref(false);
   const pesan = ref("");
   const bayarPesan = ref("");
   const memproses = ref(false);
@@ -39,6 +41,8 @@ export const useKuotaStore = defineStore("kuota", () => {
     quotas.value = null;
     status.value = null;
     orders.value = [];
+    galatPesanan.value = false;
+    pesananDimuat.value = false;
     pesan.value = "";
     bayarPesan.value = "";
   }
@@ -51,15 +55,15 @@ export const useKuotaStore = defineStore("kuota", () => {
    */
   function muat(paksa = false): Promise<void> {
     if (muatBerjalan && !paksa) return muatBerjalan;
-    const selesai: Promise<void> = bacaUlang().finally(() => {
+    const urutan = ++generasi;
+    const selesai: Promise<void> = bacaUlang(urutan).finally(() => {
       if (muatBerjalan === selesai) muatBerjalan = null;
     });
     muatBerjalan = selesai;
     return selesai;
   }
 
-  async function bacaUlang() {
-    const saatIni = generasi;
+  async function bacaUlang(saatIni: number) {
     pesan.value = "";
     try {
       const hasil = await api<Quotas>("/quotas");
@@ -92,9 +96,13 @@ export const useKuotaStore = defineStore("kuota", () => {
         );
         if (saatIni !== generasi) return;
         orders.value = Array.isArray(data) ? data : (data.items ?? []);
+        galatPesanan.value = false;
+        pesananDimuat.value = true;
       } catch {
         if (saatIni !== generasi) return;
         orders.value = [];
+        galatPesanan.value = true;
+        pesananDimuat.value = true;
       }
     } else {
       orders.value = [];
@@ -165,6 +173,8 @@ export const useKuotaStore = defineStore("kuota", () => {
     quotas,
     status,
     orders,
+    galatPesanan,
+    pesananDimuat,
     pesan,
     bayarPesan,
     memproses,

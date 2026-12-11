@@ -159,4 +159,17 @@ describe("asisten conversation", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Akhirnya");
   });
+
+  it("renders assistant Markdown formatting safely without raw asterisks or XSS", async () => {
+    balasan = [jawab("Total **Rp 230.600** dari `411128-420` <script>alert(1)</script>", 14)];
+    const wrapper = pasang();
+    await flushPromises();
+
+    await tanya(wrapper, "Berapa total pajak?");
+    const box = wrapper.get(".pesan-asisten .pesan-isi");
+    expect(box.find("strong").text()).toBe("Rp 230.600");
+    expect(box.find("code").text()).toBe("411128-420");
+    expect(box.find("script").exists()).toBe(false);
+    expect(box.text()).not.toContain("**");
+  });
 });

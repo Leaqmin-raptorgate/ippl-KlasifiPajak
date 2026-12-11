@@ -193,10 +193,11 @@ export const useTransaksiStore = defineStore("transaksi", () => {
     return api<{
       image_id: string;
       candidate_fields: {
-        amount_idr?: number;
-        tx_date?: string;
-        client_name?: string;
-        invoice_no?: string;
+        amount_idr?: number | null;
+        tx_date?: string | null;
+        client_name?: string | null;
+        invoice_no?: string | null;
+        description?: string | null;
       };
     }>("/transactions/ocr-upload", { method: "POST", body });
   }

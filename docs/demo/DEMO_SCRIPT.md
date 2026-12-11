@@ -19,8 +19,9 @@ Open `http://127.0.0.1:5173`. The accounts and passwords are synthetic. The free
 7. **Assistant.** Open the assistant, enter `Kenapa transaksi saya masuk kategori pekerjaan bebas, bukan usaha?` in “Pertanyaan Anda” and choose “Kirim pertanyaan”. This needs live keys, see #29. If unavailable, show the assistant page and its “Asisten hanya membaca” explanation or the service-unavailable message; explain that it reads existing results rather than computing them.
 8. **Subscription purchase.** Sign in with a free test account whose inbox
    you can open. Find “Tingkat akun dan paket” under Langganan and choose
-   “Buat tautan bayar”. Finish a Midtrans Sandbox payment, verify the browser
-   return to `/langganan/kembali`, confirm paid access, and check the
+   “Pilih paket Rp 25.000”. Finish a Midtrans Sandbox payment, verify the browser
+   return to `/langganan/kembali`, confirm that the order is marked “Lunas”
+   and the account shows its paid-access expiry, and check the
    subscription receipt in the inbox. Record the return behavior separately
    when checking whether the dashboard Finish URL is needed under #47.
 

@@ -353,6 +353,7 @@ def test_fr06a_ocr_indonesian_receipt_date_is_returned_as_iso(client, tmp_path, 
         "tx_date": "2026-10-18",
         "client_name": "Toko Contoh",
         "invoice_no": "OCR-DATE",
+        "description": None,
     }
     assert "YYYY-MM-DD" in receipts._ocr_messages(b"image", "image/jpeg")[0]["content"]
 
@@ -1025,10 +1026,28 @@ _TX_KEYS = {
     "id",
     "tx_date",
     "amount_idr",
+    "withheld_tax_amount_idr",
+    "source_channel",
     "category",
     "requires_clarification",
     "source",
+    "rule_id",
     "citation",
+}
+_YEARLY_KEYS = {
+    "tax_year",
+    "total_usaha_omzet_idr",
+    "total_porsi_bebas_idr",
+    "total_porsi_kena_idr",
+    "total_tax_0_5_pct_idr",
+    "total_withheld_tax_idr",
+    "total_sisa_bayar_idr",
+    "total_pekerjaan_bebas_omzet_idr",
+    "total_already_final_omzet_idr",
+    "total_non_object_omzet_idr",
+    "free_band_limit_idr",
+    "gross_cap_limit_idr",
+    "remaining_free_band_idr",
 }
 _PROFILE_KEYS = {
     "tax_year",
@@ -1120,6 +1139,7 @@ def test_tc_assistant_allowlist_exact_keys(client, monkeypatch):
     assert set(tools) == {
         "baca_transaksi_sendiri",
         "baca_cuplikan",
+        "baca_ringkasan_tahunan",
         "baca_profil",
         "baca_status_ambang",
         "cari_kutipan_korpus",
@@ -1127,6 +1147,10 @@ def test_tc_assistant_allowlist_exact_keys(client, monkeypatch):
     assert tools["baca_transaksi_sendiri"]
     assert {tuple(sorted(row)) for row in tools["baca_transaksi_sendiri"]} == {
         tuple(sorted(_TX_KEYS))
+    }
+    assert tools["baca_ringkasan_tahunan"]
+    assert {tuple(sorted(row)) for row in tools["baca_ringkasan_tahunan"]} == {
+        tuple(sorted(_YEARLY_KEYS))
     }
     assert tools["baca_cuplikan"]
     assert {tuple(sorted(row)) for row in tools["baca_cuplikan"]} == {tuple(sorted(_SNAPSHOT_KEYS))}
@@ -1544,3 +1568,36 @@ def test_tc_assistant_grounding_rejects_invented_figure_alongside_row_id(client,
     assert response.status_code == 200, response.text
     assert response.json()["answer"] == assistant.FALLBACK_ANSWER
     assert _quota_chat_used(user_id) == initial_used
+
+
+def test_tc_assistant_grounding_supports_scaled_idr_phrases_and_threshold_limits():
+    """FR-27, FR-28: scaled Indonesian threshold amounts (Rp 500 juta, Rp 4,8 miliar) ground cleanly."""
+    from app.services import assistant
+
+    sample_tools = {
+        "baca_ringkasan_tahunan": [
+            {
+                "tax_year": 2026,
+                "total_usaha_omzet_idr": 549_120_000,
+                "free_band_limit_idr": 500_000_000,
+                "gross_cap_limit_idr": 4_800_000_000,
+                "remaining_free_band_idr": 0,
+            }
+        ],
+        "baca_transaksi_sendiri": [
+            {"id": "tx_01M9HA143A7AYEB9DB8HQV4QZV", "amount_idr": 15_000_000},
+        ],
+    }
+    assert assistant._rupiah_figures("Batas bebas Rp 500 juta dan plafon Rp 4,8 miliar.") == [
+        500_000_000,
+        4_800_000_000,
+    ]
+    assert assistant._figures_supported(
+        "Jasa konsultasi Rp 15.000.000 bukan usaha, sehingga tidak masuk batas bebas Rp 500 juta "
+        "(Rp 500.000.000) maupun plafon Rp 4,8 miliar.",
+        sample_tools,
+    )
+    assert not assistant._figures_supported(
+        "Batas bebas Rp 999 juta tidak tersedia.",
+        sample_tools,
+    )

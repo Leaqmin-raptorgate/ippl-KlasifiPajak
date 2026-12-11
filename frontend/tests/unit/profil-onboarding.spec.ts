@@ -8,10 +8,11 @@ import ProfilPage from "@/pages/ProfilPage.vue";
 import { useKuotaStore } from "@/stores/kuota";
 import { useProfilStore } from "@/stores/profil";
 
-async function mountProfile(existing = false, tweak: Partial<Profile> = {}) {
+async function mountProfile(existing = false, tweak: Partial<Profile> = {}, onboarding = false) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const profil = useProfilStore();
+  if (onboarding) profil.belumAda = true;
   if (existing) {
     profil.profile = {
       id: "profile-1",
@@ -49,7 +50,7 @@ async function mountProfile(existing = false, tweak: Partial<Profile> = {}) {
     history: createMemoryHistory(),
     routes: [{ path: "/", component: ProfilPage }],
   });
-  await router.push("/");
+  await router.push(onboarding ? "/?onboarding=1" : "/");
   await router.isReady();
   const wrapper = mount(ProfilPage, {
     global: {
@@ -58,6 +59,7 @@ async function mountProfile(existing = false, tweak: Partial<Profile> = {}) {
     },
   });
   await flushPromises();
+  if (onboarding) return { wrapper, save };
   const edit = wrapper
     .findAll("button")
     .find((button) => /^(Ubah|Buat profil)$/.test(button.text()));
@@ -74,6 +76,30 @@ function spouseSelect(wrapper: Awaited<ReturnType<typeof mountProfile>>["wrapper
 }
 
 describe("FR-48 spouse and prior-year answers", () => {
+  it("starts first-time setup directly at the profile form with one save action", async () => {
+    const { wrapper } = await mountProfile(false, {}, true);
+    const buttons = wrapper.findAll("button").map((button) => button.text());
+    expect(buttons).toContain("Simpan dan lanjut");
+    expect(buttons).not.toContain("Buat profil");
+    expect(buttons).not.toContain("Hapus akun");
+    expect(wrapper.get("#p-nama").element).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it("puts optional details behind a disclosure after the first save action", async () => {
+    const { wrapper } = await mountProfile();
+    const details = wrapper.get("details");
+    expect(details.attributes("open")).toBeUndefined();
+    expect(details.get("summary").text()).toContain("rincian profil");
+    const save = wrapper.findAll("button").find((button) => button.text() === "Simpan")!;
+    expect(
+      save.element.compareDocumentPosition(details.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      details.findAll("select").some((select) => select.element === spouseSelect(wrapper)?.element),
+    ).toBe(true);
+    wrapper.unmount();
+  });
   it.each([
     ["unmarried", false],
     ["separate", true],
@@ -192,5 +218,21 @@ describe("FR-48 spouse and prior-year answers", () => {
     const { wrapper } = await mountProfile(true);
     const saveButton = wrapper.findAll("button").find((button) => button.text() === "Simpan")!;
     expect(saveButton.attributes("disabled")).toBeUndefined();
+  });
+
+  it("pre-fills nib_last_4 from masked NIB when editing an existing has_nib profile", async () => {
+    const { wrapper, save } = await mountProfile(true, {
+      nib_status: "has_nib",
+      nib_masked: "*********3455",
+    });
+    expect((wrapper.get("#p-nib4").element as HTMLInputElement).value).toBe("3455");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Simpan")!
+      .trigger("click");
+    await flushPromises();
+    expect(save).toHaveBeenCalledOnce();
+    const payload = save.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(payload.nib_last_4).toBe("3455");
   });
 });

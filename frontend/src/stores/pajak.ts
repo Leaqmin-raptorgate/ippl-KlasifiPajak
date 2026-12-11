@@ -18,6 +18,7 @@ export const usePajakStore = defineStore("pajak", () => {
   const jejakKode = ref("");
   const jejakPesan = ref("");
   let dimuat = false;
+  let inFlight: Promise<void> | null = null;
   let jejakUrutan = 0;
   let generasi = 0;
 
@@ -28,41 +29,50 @@ export const usePajakStore = defineStore("pajak", () => {
     pesan.value = "";
     recapPesan.value = "";
     dimuat = false;
+    inFlight = null;
     tutupJejakBulan();
   }
 
   async function muat(paksa = false) {
     if (dimuat && !paksa) return;
+    if (!paksa && inFlight) return inFlight;
     const saatIni = generasi;
-    pesan.value = "";
-    try {
-      const hasil = await api<Dashboard>(`/tax/dashboard?tax_year=${TAX_YEAR}`);
-      if (saatIni !== generasi) return;
-      dashboard.value = hasil;
-      dimuat = true;
-    } catch (error) {
-      if (saatIni !== generasi) return;
-      dashboard.value = null;
-      pesan.value = error instanceof ApiFailure ? error.message : "Ringkasan pajak belum tersedia.";
-    }
-    // Only ask for the recap when its route exists. A call that can only 404 is
-    // noise in the network tab, and its message would otherwise surface as user
-    // copy on a screen that has nothing to say about it.
-    if (CAPABILITIES.workpaperExport) {
+    const task = (async () => {
+      pesan.value = "";
       try {
-        const hasil = await api<Recap>(`/recap/${TAX_YEAR}`);
+        const hasil = await api<Dashboard>(`/tax/dashboard?tax_year=${TAX_YEAR}`);
         if (saatIni !== generasi) return;
-        recap.value = hasil;
-        recapPesan.value = "";
+        dashboard.value = hasil;
+        dimuat = true;
       } catch (error) {
         if (saatIni !== generasi) return;
-        recap.value = null;
-        recapPesan.value = error instanceof ApiFailure ? error.message : "Rekap belum tersedia.";
+        dashboard.value = null;
+        pesan.value =
+          error instanceof ApiFailure ? error.message : "Ringkasan pajak belum tersedia.";
       }
-    } else {
-      recap.value = null;
-      recapPesan.value = "";
-    }
+      // Only ask for the recap when its route exists. A call that can only 404 is
+      // noise in the network tab, and its message would otherwise surface as user
+      // copy on a screen that has nothing to say about it.
+      if (CAPABILITIES.workpaperExport) {
+        try {
+          const hasil = await api<Recap>(`/recap/${TAX_YEAR}`);
+          if (saatIni !== generasi) return;
+          recap.value = hasil;
+          recapPesan.value = "";
+        } catch (error) {
+          if (saatIni !== generasi) return;
+          recap.value = null;
+          recapPesan.value = error instanceof ApiFailure ? error.message : "Rekap belum tersedia.";
+        }
+      } else {
+        recap.value = null;
+        recapPesan.value = "";
+      }
+    })().finally(() => {
+      if (inFlight === task) inFlight = null;
+    });
+    inFlight = task;
+    return task;
   }
 
   async function hitungUlang() {

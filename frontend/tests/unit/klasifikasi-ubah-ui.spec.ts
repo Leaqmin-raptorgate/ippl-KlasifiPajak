@@ -11,6 +11,7 @@ import { ApiFailure } from "@/lib/api";
 import type { Transaction } from "@/lib/wire";
 import KlasifikasiPage from "@/pages/KlasifikasiPage.vue";
 import { usePajakStore } from "@/stores/pajak";
+import { useSessionStore } from "@/stores/session";
 import { useTransaksiStore } from "@/stores/transaksi";
 
 function sampleRow(overrides: Partial<Transaction> = {}): Transaction {
@@ -281,5 +282,103 @@ describe("KlasifikasiPage transaction edit sheet", () => {
     expect(wrapper.find("#edit-tgl").exists()).toBe(true);
     // A dedicated field error node would ideally be associated with the input.
     expect(wrapper.find("[data-field-error='tx_date']").exists()).toBe(true);
+  });
+
+  it("renders AI classification copy and confidence meter when source is ai", async () => {
+    const row = sampleRow({
+      source: "ai",
+      classification: {
+        category: "usaha",
+        source: "ai",
+        confidence: 0.88,
+        rule_id: "",
+        requires_clarification: false,
+      },
+    });
+    const { wrapper } = await mountPage(row);
+    expect(wrapper.text()).toContain("Kategori ini ditetapkan oleh klasifikasi AI");
+    expect(wrapper.text()).not.toContain("override manual, bukan hasil pencocokan aturan");
+    expect(wrapper.find("app-meter-stub").attributes("label")).toBe("Keyakinan klasifikasi AI");
+  });
+
+  it("polls server via muatSatu when provisional and updates UI to AI without reload", async () => {
+    vi.useFakeTimers();
+    try {
+      const provisional = sampleRow({
+        source: "rule",
+        classification: {
+          category: "usaha",
+          source: "rule",
+          confidence: 0,
+          rule_id: "",
+          requires_clarification: true,
+        },
+      });
+      const resolvedAi = sampleRow({
+        source: "ai",
+        classification: {
+          category: "usaha",
+          source: "ai",
+          confidence: 0.94,
+          rule_id: "",
+          requires_clarification: false,
+        },
+      });
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const session = useSessionStore();
+      session.user = {
+        user_id: "usr-1",
+        email: "qa@example.test",
+        username: "qa",
+        ai_consent_at: "2026-12-11T00:00:00Z",
+      };
+      const store = useTransaksiStore();
+      store.items = [provisional];
+      store.terpilih = provisional;
+      vi.spyOn(store, "buka").mockResolvedValue(provisional);
+      vi.spyOn(store, "muatJejak").mockResolvedValue(undefined);
+      vi.spyOn(store, "muatKlarifikasi").mockResolvedValue(undefined);
+      const muatSatu = vi.spyOn(store, "muatSatu").mockImplementation(async () => {
+        store.terpilih = resolvedAi;
+        return resolvedAi;
+      });
+      const pajak = usePajakStore();
+      vi.spyOn(pajak, "muat").mockResolvedValue(undefined);
+      vi.spyOn(pajak, "tandaiUsang").mockImplementation(() => {});
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: "/klasifikasi/:id", component: KlasifikasiPage }],
+      });
+      await router.push(`/klasifikasi/${provisional.id}`);
+      await router.isReady();
+
+      const wrapper = mount(KlasifikasiPage, {
+        global: {
+          plugins: [pinia, router],
+          stubs: {
+            AppIcon: true,
+            AppMeter: true,
+            AppPill: true,
+            SourceTag: true,
+            WorkpaperNote: true,
+            Teleport: true,
+          },
+        },
+      });
+      await flushPromises();
+      expect(wrapper.text()).toContain("Memeriksa klasifikasi otomatis dengan AI");
+
+      await vi.advanceTimersByTimeAsync(2500);
+      await flushPromises();
+
+      expect(muatSatu).toHaveBeenCalledWith(provisional.id);
+      expect(wrapper.text()).toContain("Kategori ini ditetapkan oleh klasifikasi AI");
+      expect(wrapper.find("app-meter-stub").attributes("label")).toBe("Keyakinan klasifikasi AI");
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

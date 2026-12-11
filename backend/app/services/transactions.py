@@ -174,6 +174,7 @@ def _out(row: TransactionRow, classification: ClassificationOut | None = None) -
         category=row.category,
         source=row.source,
         description=row.description,
+        receipt_image_id=row.image_id,
         classification=classification,
     )
 

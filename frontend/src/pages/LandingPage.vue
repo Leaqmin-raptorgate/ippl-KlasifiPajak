@@ -64,6 +64,11 @@ const fakta = [
   { icon: "info", teks: "Hasil akhirnya kertas kerja, bukan SPT" },
 ];
 
+const contohTransaksi = [
+  { nama: "Penjualan produk", kategori: "usaha" },
+  { nama: "Jasa desain pribadi", kategori: "pekerjaan_bebas" },
+] as const;
+
 const dilakukan = [
   "Memisahkan setiap transaksi masuk ke salah satu dari empat kategori.",
   `Menghitung PPh Final dan sisa batas omzet usaha dengan ${PUBLIC_RULESET.nama}.`,
@@ -128,7 +133,7 @@ const tanya = [
       <section class="hero wrap" aria-labelledby="h-utama">
         <div class="hero-main">
           <p class="u-eyebrow">Kertas kerja PPh Final UMKM</p>
-          <h1 id="h-utama" class="h1">Catat pemasukan dan lihat ringkasan pajak usaha.</h1>
+          <h1 id="h-utama" class="h1">Pisahkan <span>omzet usaha</span> dan pekerjaan bebas.</h1>
           <p class="lede">
             KlasifiPajak memisahkan omzet usaha, pekerjaan bebas, penghasilan yang sudah berstatus
             final, dan yang bukan omzet usaha. Baris yang ambigu ditanyakan, bukan ditebak. Yang
@@ -140,6 +145,30 @@ const tanya = [
             </AppButton>
             <RouterLink to="/masuk" class="secondary">Sudah punya akun? Masuk</RouterLink>
           </div>
+        </div>
+
+        <div class="preview" aria-labelledby="h-pratinjau">
+          <div class="preview-header">
+            <span class="preview-icon"><AppIcon name="dasbor" :size="21" /></span>
+            <div>
+              <h2 id="h-pratinjau">Ringkasan pajak</h2>
+              <p>Contoh tampilan kertas kerja</p>
+            </div>
+          </div>
+          <div class="preview-band">
+            <p>Batas omzet usaha bebas PPh Final</p>
+            <strong class="figure">{{ rupiah(PUBLIC_RULESET.bebasUsaha) }}</strong>
+          </div>
+          <ul class="preview-rows" aria-label="Contoh klasifikasi">
+            <li v-for="item in contohTransaksi" :key="item.kategori">
+              <span>{{ item.nama }}</span>
+              <AppPill
+                :tone="TONE[item.kategori]"
+                :label="KATEGORI_LABEL[item.kategori]"
+                size="sm"
+              />
+            </li>
+          </ul>
         </div>
 
         <ul class="trust" aria-label="Ringkasan">
@@ -385,6 +414,16 @@ const tanya = [
   transition: color var(--t-fast) var(--ease-out-soft);
 }
 
+@media (max-width: 370px) {
+  .bar {
+    gap: var(--s-2);
+  }
+
+  .bar .acts > :last-child {
+    display: none;
+  }
+}
+
 .sign:hover {
   color: var(--ink);
   text-decoration: underline;
@@ -396,9 +435,13 @@ const tanya = [
 .h1 {
   font: var(--t-display);
   letter-spacing: var(--track-display);
-  font-size: clamp(1.75rem, 5vw, 2.75rem);
-  max-width: 24ch;
+  font-size: clamp(2rem, 4.5vw, 3.5rem);
+  max-width: 20ch;
   margin-top: var(--s-3);
+}
+
+.h1 span {
+  color: var(--accent);
 }
 
 .h2 {
@@ -430,9 +473,9 @@ const tanya = [
 /* ---- Hero ----------------------------------------------------------- */
 
 .hero {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-10);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
   padding-block: var(--s-12) var(--s-10);
 }
 
@@ -442,17 +485,77 @@ const tanya = [
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .hero {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--s-12);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--s-12);
+    row-gap: var(--s-8);
   }
+}
 
-  .hero-main {
-    max-width: 40rem;
-  }
+.preview {
+  min-width: 0;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r-2xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.preview-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+}
+
+.preview-header h2 {
+  font: var(--t-title-3);
+}
+
+.preview-header p {
+  color: var(--ink-3);
+  font: var(--t-body-sm);
+}
+
+.preview-band {
+  margin-block: var(--s-5) var(--s-2);
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+  font: var(--t-body-sm);
+}
+
+.preview-band strong {
+  display: block;
+  margin-top: var(--s-1);
+  font-size: clamp(1.125rem, 4vw, 1.5rem);
+}
+
+.preview-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding-block: var(--s-3);
+  font: var(--t-label);
+}
+
+.preview-rows li + li {
+  border-top: 1px solid var(--hairline);
 }
 
 .cta {
@@ -488,11 +591,9 @@ const tanya = [
   color: var(--accent-hover);
 }
 
-/* Trust strip: a bordered panel beside the hero on wide screens, stacked below it otherwise. */
 .trust {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+  grid-column: 1 / -1;
+  display: grid;
   width: 100%;
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
@@ -500,10 +601,14 @@ const tanya = [
   overflow: hidden;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 760px) {
   .trust {
-    width: 19rem;
-    flex: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .trust .trust-item + .trust-item {
+    border-top: 0;
+    border-inline-start: 1px solid var(--hairline);
   }
 }
 

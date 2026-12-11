@@ -53,6 +53,7 @@ class TransactionOut(BaseModel):
     category: str
     source: str
     description: str
+    receipt_image_id: str | None = None
     classification: ClassificationOut | None = None
 
 

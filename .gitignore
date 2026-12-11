@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+/compose.yml
 *.pem
 
 node_modules/

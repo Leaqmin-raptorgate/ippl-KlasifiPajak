@@ -113,24 +113,44 @@ to POST to that route directly through the public HTTPS listener.
 | Frontend          | `API_PROXY_TARGET=http://api:8000`                                                                                                                      |
 | MySQL and migrate | Leave the provisioned database credentials in sync. Changing the environment alone does not change credentials in an existing MySQL volume.             |
 
-Use the verified Grok model ID `xai/grok-4.7` for all three AI paths if your
-9router catalog exposes that ID. Configure Midtrans Sandbox notifications at
+Set each model ID to an entry exposed by your 9router catalog. The committed
+baseline used `xai/grok-4.7` for its AI smoke checks. When choosing the IDs in
+your current env example, verify classification, assistant responses, and image
+input for OCR with that configuration before accepting the deployment.
+Configure Midtrans Sandbox notifications at
 `<FRONTEND_BASE_URL>/api/v1/webhooks/payment`. The backend sends the browser
 return URL `<FRONTEND_BASE_URL>/langganan/kembali` with the order.
 
 Set `CORS_ORIGINS` only for clients hosted at a separate browser origin.
-To resolve client IPs behind a proxy, configure `TRUSTED_PROXY_IPS` for the
-API's immediate trusted proxy and `TRUSTED_PROXY_COUNT` for the trusted
-proxy chain. Leave `RECEIPT_STORAGE_ROOT` at the container mount path unless
+In the reference VPS → CasaOS frontend → API topology, set
+`TRUSTED_PROXY_COUNT=2` and set `TRUSTED_PROXY_IPS` to the direct peer of
+the API, the CasaOS frontend container address or the dedicated Compose
+network CIDR. Keep Uvicorn's `--no-proxy-headers` and restrict the CasaOS
+origin to the trusted VPS path. The VPS replaces `X-Forwarded-For` with the
+client address and the frontend appends the VPS hop. With the defaults,
+the API applies IP-based auth limits to the frontend peer address.
+Leave `RECEIPT_STORAGE_ROOT` at the container mount path unless
 you also adjust the mount. A custom `RULESET_PATH` must be accessible inside
 the API container.
 
 ## Verify the host
 
-Open the public HTTPS URL and check that `/healthz` returns JSON. Verify a
-new test account by email and sign in, then check password reset with the
-received link. Settle a Sandbox order and check its return page, entitlement,
-and receipt mail. Confirm uploaded receipt persistence across API recreation.
+Open the public HTTPS URL and check `/healthz` for process liveness.
+Verify the migration revision and sign in with a test account to exercise the
+database. Check verification, password reset and the subscription receipt in
+the recipient inbox. Use two distinct client IPs in the pilot to check that
+auth rate-limit buckets are separate.
+
+Check that a valid receipt of up to 8 MiB and 40 million pixels remains
+accessible after API recreation. Both Nginx hops allow a 10 MiB request body.
+The API returns HTTP 413 above a 9 MiB upload body and returns HTTP 422 when
+the receipt file exceeds its size or pixel limit. Verify these boundaries in
+the pilot. Exercise the configured classifier, OCR and assistant models, and
+confirm manual entry and the tax engine in a test with providers unavailable.
+
+Settle a Sandbox order and check its return page, entitlement and receipt
+mail. In an isolated test, verify that duplicate events do not grant access
+again and invalid notifications are rejected.
 
 ## Roll back an update
 

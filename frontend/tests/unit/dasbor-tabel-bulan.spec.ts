@@ -566,4 +566,84 @@ describe("dasbor month trace (FR-47)", () => {
     expect(gayaHash.whiteSpace).not.toBe("nowrap");
     expect(hash?.classList.contains("hash")).toBe(true);
   });
+
+  it("renders Kurang potong label for kurang_potong status", async () => {
+    const rows = bulanTahun2026().map((m) =>
+      m.month === "2026-11"
+        ? {
+            ...m,
+            usaha_omzet_idr: 10_000_000,
+            tax_0_5_pct_idr: 50_000,
+            sisa_bayar_idr: 50_000,
+            overwithheld_status: "kurang_potong",
+          }
+        : m,
+    );
+    const { wrapper } = await renderDasbor(rows);
+    expect(wrapper.text()).toContain("Kurang potong");
+    expect(wrapper.text()).not.toContain("kurang_potong");
+  });
+
+  it("deduplicates concurrent non-forced usePajakStore.muat calls", async () => {
+    setActivePinia(createPinia());
+    let releaseDash!: (v: unknown) => void;
+    apiMock.mockImplementation((path: string) => {
+      if (path.startsWith("/tax/dashboard")) {
+        return new Promise((resolve) => {
+          releaseDash = resolve;
+        });
+      }
+      return Promise.resolve({
+        total_usaha_omzet_idr: 0,
+        total_porsi_bebas_idr: 0,
+        total_porsi_kena_idr: 0,
+        total_tax_0_5_pct_idr: 0,
+        total_withheld_tax_idr: 0,
+        total_sisa_bayar_idr: 0,
+        total_pekerjaan_bebas_omzet_idr: 0,
+        kap_kjs: "411128-420",
+        kap_kjs_label: null,
+        scheme_eligibility_status: "scheme_eligible",
+        next_year_ineligible: false,
+      });
+    });
+    const pajak = usePajakStore();
+    const first = pajak.muat();
+    const second = pajak.muat();
+    await flushPromises();
+    expect(apiMock.mock.calls.filter(([p]) => String(p).startsWith("/tax/dashboard"))).toHaveLength(
+      1,
+    );
+    releaseDash({
+      metadata: {
+        ruleset_id: "pp20-2026-academic-1",
+        effective_date: "2026-09-26",
+        rounding_rule: "floor",
+        disclaimer: DISCLAIMER,
+      },
+      thresholds: {
+        pita_500_juta: {
+          limit_idr: 500_000_000,
+          ytd_usaha_omzet_idr: 0,
+          remaining_free_band_idr: 500_000_000,
+        },
+        monitoring_current_year_cap_4_8m: {
+          limit_idr: 4_800_000_000,
+          ytd_combined_gross_idr: 0,
+          ytd_usaha_omzet_idr: 0,
+          ytd_pekerjaan_bebas_omzet_idr: 0,
+          ytd_already_final_omzet_idr: 0,
+          cap_warning: false,
+          cap_warning_percent: 80,
+        },
+        eligibility_prior_year_cap_4_8m: {
+          status: "scheme_eligible",
+          limit_idr: 4_800_000_000,
+          combined_prior_year_gross_idr: 0,
+        },
+      },
+      monthly_summaries: bulanTahun2026(),
+    });
+    await Promise.all([first, second]);
+  });
 });
